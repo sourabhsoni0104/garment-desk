@@ -73,6 +73,46 @@ export const RiskReview = z.object({
 });
 export type RiskReview = z.infer<typeof RiskReview>;
 
+export const BuyNote = z.object({
+  supplier: z.string().nullable(),
+  needBy: z.string().nullable(),
+  linkedOrderNumber: z.string().nullable(),
+  lines: z.array(z.object({ text: z.string(), quantity: z.number(), unit: z.enum(["m", "kg", "pcs", "cone"]), rate: z.number().nullable(), gsm: z.number().int().nullable() })),
+});
+export type BuyNote = z.infer<typeof BuyNote>;
+
+export const BillScan = z.object({
+  supplier: z.string().nullable(),
+  supplierGstin: z.string().nullable(),
+  billNumber: z.string().nullable(),
+  billDate: z.string().nullable(),
+  poNumber: z.string().nullable(),
+  item: z.string().nullable(),
+  quantity: z.number().nullable(),
+  unit: z.string().nullable(),
+  rate: z.number().nullable(),
+  taxable: z.number().nullable(),
+  gst: z.number().nullable(),
+  vehicle: z.string().nullable(),
+});
+export type BillScan = z.infer<typeof BillScan>;
+
+export const WorkerIntent = z.object({
+  kind: z.enum(["in", "out", "leave", "tasks", "pay", "done", "count", "other"]),
+  lot: z.string().nullable(),
+  stage: z.enum(["cutting", "stitching", "finishing", "packing"]).nullable(),
+  qty: z.number().int().nullable(),
+  task: z.string().nullable(),
+});
+
+export const MillIntent = z.object({
+  status: z.enum(["confirmed", "in_progress", "dispatched", "rejected"]).nullable(),
+  po: z.string().nullable(),
+  date: z.string().nullable(),
+});
+
+export const QuestionKind = z.object({ kind: z.enum(rules.QUESTIONS) });
+
 export type Engine = "claude" | "groq" | "rules";
 export type LoomResult<T> = { data: T; engine: Engine; note?: string };
 export type Attachment = { mediaType: string; base64: string };
@@ -370,23 +410,6 @@ Set linkedOrderNumber to the sale order number. Explain the calculation briefly 
   return result;
 }
 
-/** Spoken / typed purchasing note -> draft mill purchase order. */
-export function draftVoicePO(factoryId: string, rawTranscript: string, mills: MillInfo[], openOrders: string[]) {
-  const transcript = rules.normaliseHindiNumbers(rawTranscript);
-  const millList = mills.map((m) => `- ${m.name}: fabrics=${m.fabrics ?? "any"}, rate=${m.defaultRate ?? "unknown"}`).join("\n");
-  return run(
-    factoryId,
-    MillPODraft,
-    "voice_po",
-    `The transcript is a voice note from the factory purchasing person, transcribed by speech-to-text (may be Hinglish and contain recognition errors).
-Turn it into one mill purchase order draft. Match the mill to the saved list when the name sounds similar. If it mentions an open sale order, set linkedOrderNumber.`,
-    {
-      text: `<transcript>\n${transcript}\n</transcript>\n<mills>\n${millList || "(none)"}\n</mills>\n<open_orders>${openOrders.join(", ") || "(none)"}</open_orders>`,
-    },
-    () => rules.parseVoicePO(transcript, mills),
-  );
-}
-
 /** Classify an inbound WhatsApp message from a buyer or supervisor. Replies are written by code, not the model. */
 export function classifyInbound(factoryId: string, rawBody: string, senderRole: "supervisor" | "buyer" | "unknown", openLots: string[]) {
   const body = rules.normaliseHindiNumbers(rawBody);
@@ -420,4 +443,105 @@ Return at most 10 risks, most severe first, each with a concrete next action for
     { text: `<orders>${JSON.stringify(input.orders)}</orders>` },
     () => rules.reviewRisks(input),
   );
+}
+
+// ---------- Factory OS ----------
+
+/** Spoken note, typed list or pasted email -> purchase lines. */
+export function draftBuyNote(factoryId: string, raw: string, mills: MillInfo[], openOrders: string[]) {
+  const text = rules.normaliseHindiNumbers(rules.romaniseFloorHindi(raw));
+  return run(
+    factoryId,
+    BuyNote,
+    "buy_note",
+    `The transcript is a buying note from a garment factory: a voice note, a typed list or a pasted email. List every material to buy as its own line.
+A line needs a material and a quantity. Remarks about quality, delivery or stock ("GSM ok as stock", "need by Friday") are NOT lines.
+text is the material as named, with colour and weight. needBy applies to the whole note. Match supplier to the saved list when it sounds similar, else null.`,
+    { text: `<transcript>\n${text}\n</transcript>\n<mills>\n${mills.map((m) => `- ${m.name}: ${m.fabrics ?? ""}`).join("\n") || "(none)"}\n</mills>\n<open_orders>${openOrders.join(", ") || "(none)"}</open_orders>` },
+    () => {
+      const one = rules.parseVoicePO(text, mills);
+      const named = mills.find((m) => text.toLowerCase().includes(m.name.toLowerCase().split(" ")[0]));
+      return { supplier: named?.name ?? null, needBy: rules.parseWhen(raw), linkedOrderNumber: one.linkedOrderNumber, lines: rules.parseBuyLines(raw) };
+    },
+  );
+}
+
+/** Photo or PDF of a supplier's bill -> gate entry fields. Without AI every field comes back empty for typing. */
+export function scanSupplierBill(factoryId: string, attachment: Attachment) {
+  return run(
+    factoryId,
+    BillScan,
+    "supplier_bill",
+    `Read this supplier tax invoice or delivery challan received at a factory gate in India. rate is per unit before GST. taxable is the value before GST, gst is total CGST+SGST+IGST, all in rupees.
+If there are several items use the largest one for item, quantity and rate, and still give the whole bill's taxable and gst. poNumber looks like "PO-101". Use null for anything not printed.`,
+    { text: "<document>(see attachment)</document>", attachment },
+    () => ({ supplier: null, supplierGstin: null, billNumber: null, billDate: null, poNumber: null, item: null, quantity: null, unit: null, rate: null, taxable: null, gst: null, vehicle: null }),
+  );
+}
+
+/** Worker's chat or voice note -> command. The rules answer clear messages for free; AI is asked only when they cannot. */
+export async function readWorker(factoryId: string, raw: string, openLots: string[]): Promise<rules.WorkerCommand> {
+  const quick = rules.parseWorker(raw);
+  if (quick.kind !== "other" || !aiEnabled()) return quick;
+  const { data: d } = await run(
+    factoryId,
+    WorkerIntent,
+    "worker_intent",
+    `A garment factory worker sent this message, possibly a transcribed voice note in any Indian language. What do they mean?
+in: arrived at work. out: leaving. leave: not coming today. tasks: asking what work to do. pay: asking about wages. done: finished an assigned task (fill task like "TASK-101" if said).
+count: reporting pieces completed (fill lot like "LOT-101", stage and qty; use null for anything not said). other: anything else or unclear.`,
+    { text: `<message>${rules.normaliseHindiNumbers(raw)}</message>\n<open_lots>${openLots.join(", ") || "(none)"}</open_lots>` },
+    () => ({ kind: "other" as const, lot: null, stage: null, qty: null, task: null }),
+  );
+  if (d.kind === "count") return d.lot && d.stage && d.qty && d.qty > 0 ? { kind: "count", lot: d.lot.toUpperCase(), stage: d.stage, qty: d.qty } : { kind: "other" };
+  if (d.kind === "done") return { kind: "done", task: d.task?.toUpperCase() ?? null };
+  return { kind: d.kind };
+}
+
+export async function readMill(factoryId: string, raw: string): Promise<rules.MillReply> {
+  const quick = rules.parseMill(raw);
+  if (quick.status || !aiEnabled()) return quick;
+  const { data } = await run(
+    factoryId,
+    MillIntent,
+    "mill_reply",
+    `A fabric mill replied to a garment factory about a purchase order. status: confirmed (accepted), in_progress (being made), dispatched (sent), rejected (cannot supply), or null if it says none of these. po like "PO-101" if named. date is the promised or dispatch date if given.`,
+    { text: `<message>${raw}</message>` },
+    () => quick,
+  );
+  return { ...data, po: data.po?.toUpperCase() ?? null };
+}
+
+export async function readQuestion(factoryId: string, raw: string): Promise<rules.Question> {
+  const quick = rules.classifyQuestion(raw);
+  if (quick !== "unknown" || !aiEnabled()) return quick;
+  const { data } = await run(
+    factoryId,
+    QuestionKind,
+    "question",
+    `A factory owner asked the question in <message>. Choose the report that answers it: late_orders, sales, receivables (money customers owe), payables (money owed to suppliers), cash, production (work in progress), low_stock, stock_item (how much of one material), attendance, approvals (waiting for approval), quality (rejections), suppliers (mill performance), or unknown.`,
+    { text: `<message>${raw}</message>` },
+    () => ({ kind: "unknown" as const }),
+  );
+  return data.kind;
+}
+
+/** Speech to text for voice notes (any Indian language). Returns null when no speech engine is set up or it fails. */
+export async function transcribe(factoryId: string, audio: Buffer, mime: string): Promise<string | null> {
+  if (!process.env.GROQ_API_KEY || process.env.LOOM_PROVIDER === "offline") return null;
+  try {
+    await consumeAiQuota(factoryId);
+    groq ??= new Groq({ maxRetries: 2, timeout: 60_000 });
+    const ext = /ogg|opus/.test(mime) ? "ogg" : /mp4|m4a|aac/.test(mime) ? "m4a" : /mpeg|mp3/.test(mime) ? "mp3" : /webm/.test(mime) ? "webm" : "wav";
+    const res = await groq.audio.transcriptions.create({
+      file: new File([new Uint8Array(audio)], `note.${ext}`, { type: mime.split(";")[0] }),
+      model: process.env.GROQ_AUDIO_MODEL || "whisper-large-v3",
+      temperature: 0,
+      prompt: "Garment factory floor. Words used: LOT-101, SO-101, PO-101, TASK-101, cutting, stitching, silai, finishing, packing, pieces, meter, denim.",
+    });
+    return res.text.trim().slice(0, 4000) || null;
+  } catch (err) {
+    console.error("[loom] transcribe", errorNote(err));
+    return null;
+  }
 }

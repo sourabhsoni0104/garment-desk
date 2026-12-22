@@ -4,35 +4,22 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod/v4";
 import { actingUser, canApprove, checkPassword, endSession, getSession, hashPassword, revokeOtherSessions, type CurrentUser } from "@/lib/auth";
+import { approvePurchaseOrder, approveSaleOrder, sendPurchaseOrder } from "@/lib/approvals";
 import { sendEmail } from "@/lib/email";
 import { db, logEvent, nextNumber } from "@/lib/db";
 import { fromMinor, sizesFromText, toMinor } from "@/lib/format";
+import { validGstin } from "@/lib/gst";
 import { handleInbound } from "@/lib/inbound";
-import { draftMillPO, draftSaleOrder, draftVoicePO, engineNote, type Attachment, type MillInfo } from "@/lib/loom";
-import { applyProduction, STAGES, type Stage } from "@/lib/production";
+import { readUpload } from "@/lib/upload";
+import { optDate, optNum, optStr, str } from "@/lib/input";
+import { draftMillPO, draftSaleOrder, engineNote, type MillInfo } from "@/lib/loom";
+import { applyProduction, shipLot, STAGES, type Stage } from "@/lib/production";
 import { isBreachedPassword, passwordProblem, rateLimit } from "@/lib/security";
-import { normalisePhone, sendWhatsAppText } from "@/lib/whatsapp";
+import { normalisePhone } from "@/lib/whatsapp";
 
 // ------------------------------------------------------------------ input helpers
-// Every field is read through these: trimmed, length-capped, numbers non-negative and bounded.
+// Every field is read through src/lib/input.ts: trimmed, length-capped, numbers non-negative and bounded.
 
-const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
-const optStr = (f: FormData, k: string, max = 200) => str(f, k, max) || null;
-function optNum(f: FormData, k: string, max = 10_000_000): number | null {
-  const v = str(f, k, 30);
-  if (!v) return null;
-  const n = Number(v.replace(/,/g, ""));
-  if (!Number.isFinite(n)) throw new Error(`${k} must be a number`);
-  if (n < 0) throw new Error(`${k} cannot be negative`);
-  if (n > max) throw new Error(`${k} is too large`);
-  return n;
-}
-const optDate = (f: FormData, k: string) => {
-  const v = str(f, k, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
 const isoOrNull = (s: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(s).getTime()) ? new Date(s) : null);
 const actor = (u: CurrentUser) => ({ id: u.id, name: u.name });
 const millInfo = (m: { name: string; fabrics: string | null; defaultRateMinor: number | null }): MillInfo => ({
@@ -41,33 +28,14 @@ const millInfo = (m: { name: string; fabrics: string | null; defaultRateMinor: n
   defaultRate: fromMinor(m.defaultRateMinor),
 });
 
-// Uploads: allow-list checked against the file's magic bytes, not the browser-supplied type.
-const MAX_UPLOAD = 8 * 1024 * 1024;
-function sniffType(buf: Buffer): string | null {
-  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
-  if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
-  if (buf.subarray(0, 5).toString("ascii") === "%PDF-") return "application/pdf";
-  return null;
-}
-
 // ------------------------------------------------------------------ Sale orders
 
 /** Order desk: buyer text and/or PO photo/PDF -> AI draft sale order. */
 export async function createOrderFromInput(form: FormData) {
   const user = await actingUser();
   const text = str(form, "text", 20000);
-  const file = form.get("file");
-  let attachment: Attachment | undefined;
-  let fileName = "";
-  if (file instanceof File && file.size > 0) {
-    if (file.size > MAX_UPLOAD) throw new Error("File must be under 8 MB.");
-    const buf = Buffer.from(await file.arrayBuffer());
-    const type = sniffType(buf);
-    if (!type) throw new Error("Upload a PNG, JPG, WEBP or PDF file.");
-    attachment = { mediaType: type, base64: buf.toString("base64") };
-    fileName = file.name.replace(/[^\w.\- ]/g, "").slice(0, 80);
-  }
+  const upload = await readUpload(form);
+  const attachment = upload?.attachment;
   if (!text && !attachment) throw new Error("Paste the buyer message or attach a PO.");
 
   const buyers = await db.buyer.findMany({ where: { factoryId: user.factoryId }, select: { id: true, name: true } });
@@ -95,7 +63,7 @@ export async function createOrderFromInput(form: FormData) {
       currency: (data.currency || "INR").slice(0, 3).toUpperCase(),
       notes: data.notes,
       source: attachment ? "image" : "paste",
-      rawInput: text || `(attachment: ${fileName})`,
+      rawInput: text || `(attachment: ${upload?.name})`,
       aiConfidence: Math.min(1, Math.max(0, data.confidence)),
       aiNotes: engineNote(draft),
     },
@@ -126,6 +94,8 @@ export async function updateOrder(id: string, form: FormData) {
   const sizes = sizesFromText(str(form, "sizes", 500)).filter((s) => s.qty > 0 && s.qty <= 10_000_000).slice(0, 30);
   const buyerId = optStr(form, "buyerId", 40);
   const buyer = buyerId ? await db.buyer.findFirst({ where: { id: buyerId, factoryId: user.factoryId } }) : null;
+  const styleId = optStr(form, "styleId", 40);
+  const style = styleId ? await db.style.findFirst({ where: { id: styleId, factoryId: user.factoryId } }) : null;
   let quantity = Math.round(optNum(form, "quantity") ?? 0);
   if (!quantity && sizes.length) quantity = sizes.reduce((a, s) => a + s.qty, 0);
   await db.saleOrder.update({
@@ -134,6 +104,7 @@ export async function updateOrder(id: string, form: FormData) {
       buyerId: buyer?.id ?? null,
       buyerName: buyer?.name ?? optStr(form, "buyerName", 120),
       styleName: str(form, "styleName", 120) || so.styleName,
+      ...(form.has("styleId") ? { styleId: style?.id ?? null } : {}),
       garmentType: optStr(form, "garmentType", 60),
       fabric: optStr(form, "fabric", 80),
       color: optStr(form, "color", 60),
@@ -151,23 +122,7 @@ export async function updateOrder(id: string, form: FormData) {
 export async function approveOrder(id: string) {
   const user = await actingUser("approver");
   const so = await ownOrder(user.factoryId, id);
-  if (!so.quantity) throw new Error("Set a quantity before approving.");
-  // Atomic: only one request can move draft -> approved (no double approval / double message).
-  const { count } = await db.saleOrder.updateMany({
-    where: { id: so.id, factoryId: user.factoryId, status: "draft" },
-    data: { status: "approved", approvedById: user.id, approvedAt: new Date() },
-  });
-  if (count === 0) return;
-  await logEvent(user.factoryId, actor(user), "so.approved", so.number);
-  const buyer = so.buyerId ? await db.buyer.findUnique({ where: { id: so.buyerId } }) : null;
-  if (buyer?.phone && user.factory.waPhoneNumberId) {
-    const ship = so.shipDate ? so.shipDate.toISOString().slice(0, 10) : "to be confirmed";
-    const body = `Order confirmed ✅\n${so.number}: ${so.styleName}, ${so.quantity} pcs. Ship date ${ship}.`;
-    const sent = await sendWhatsAppText(user.factory.waPhoneNumberId, buyer.phone, body);
-    await db.message.create({
-      data: { factoryId: user.factoryId, channel: "whatsapp", direction: "out", phone: buyer.phone, senderName: user.name, body: sent ? body : `[not sent] ${body}`, linkType: "saleOrder", linkId: so.id },
-    });
-  }
+  await approveSaleOrder(user.factoryId, so.id, actor(user));
   revalidatePath(`/app/orders/${so.id}`);
 }
 
@@ -261,7 +216,7 @@ export async function updatePO(id: string, form: FormData) {
   const mill = millId ? await db.mill.findFirst({ where: { id: millId, factoryId: user.factoryId } }) : null;
   const soId = optStr(form, "saleOrderId", 40);
   const so = soId ? await db.saleOrder.findFirst({ where: { id: soId, factoryId: user.factoryId } }) : null;
-  const unit = str(form, "unit", 3);
+  const unit = str(form, "unit", 4);
   const gsm = optNum(form, "gsm", 2000);
   await db.purchaseOrder.update({
     where: { id: po.id },
@@ -273,7 +228,7 @@ export async function updatePO(id: string, form: FormData) {
       color: optStr(form, "color", 60),
       gsm: gsm != null ? Math.round(gsm) : null,
       quantity: optNum(form, "quantity") ?? 0,
-      unit: ["m", "kg", "pcs"].includes(unit) ? unit : "m",
+      unit: ["m", "kg", "pcs", "cone"].includes(unit) ? unit : "m",
       rateMinor: toMinor(optNum(form, "rate", 1_000_000)),
       needBy: optDate(form, "needBy"),
       notes: optStr(form, "notes", 2000),
@@ -285,12 +240,7 @@ export async function updatePO(id: string, form: FormData) {
 export async function approvePO(id: string) {
   const user = await actingUser("approver");
   const po = await ownPO(user.factoryId, id);
-  if (!po.quantity) throw new Error("Set a quantity before approving.");
-  const { count } = await db.purchaseOrder.updateMany({
-    where: { id: po.id, factoryId: user.factoryId, status: "draft" },
-    data: { status: "approved", approvedById: user.id, approvedAt: new Date() },
-  });
-  if (count) await logEvent(user.factoryId, actor(user), "po.approved", po.number);
+  await approvePurchaseOrder(user.factoryId, po.id, actor(user));
   revalidatePath(`/app/purchase-orders/${po.id}`);
 }
 
@@ -298,26 +248,7 @@ export async function approvePO(id: string) {
 export async function sendPO(id: string) {
   const user = await actingUser("approver");
   const po = await ownPO(user.factoryId, id);
-  // Claim the transition first so a double click cannot send twice.
-  const { count } = await db.purchaseOrder.updateMany({ where: { id: po.id, factoryId: user.factoryId, status: "approved" }, data: { status: "sent" } });
-  if (!count) throw new Error("Approve the PO first.");
-  const mill = po.millId ? await db.mill.findUnique({ where: { id: po.millId } }) : null;
-  const rate = fromMinor(po.rateMinor);
-  const body = [
-    `Purchase order ${po.number} from ${user.factory.name}`,
-    `${po.fabric}${po.color ? `, ${po.color}` : ""}${po.gsm ? `, ${po.gsm} GSM` : ""}`,
-    `Qty: ${po.quantity} ${po.unit}${rate != null ? ` @ ₹${rate}/${po.unit}` : ""}`,
-    po.needBy ? `Need by: ${po.needBy.toISOString().slice(0, 10)}` : null,
-    "Please confirm. Thank you.",
-  ].filter(Boolean).join("\n");
-  let sent = false;
-  if (mill?.phone && user.factory.waPhoneNumberId) sent = await sendWhatsAppText(user.factory.waPhoneNumberId, mill.phone, body);
-  if (mill?.phone) {
-    await db.message.create({
-      data: { factoryId: user.factoryId, channel: "whatsapp", direction: "out", phone: mill.phone, senderName: user.name, body: sent ? body : `[not sent – WhatsApp not connected] ${body}`, linkType: "purchaseOrder", linkId: po.id },
-    });
-  }
-  await logEvent(user.factoryId, actor(user), "po.sent", `${po.number}${sent ? " via WhatsApp" : ""}`);
+  await sendPurchaseOrder(user.factoryId, po.id, actor(user));
   revalidatePath(`/app/purchase-orders/${po.id}`);
 }
 
@@ -339,42 +270,6 @@ export async function deleteDraftPO(id: string) {
   redirect("/app/purchase-orders");
 }
 
-/** Voice order: transcript -> AI draft mill PO. */
-export async function createPOFromVoice(form: FormData) {
-  const user = await actingUser();
-  const transcript = str(form, "transcript", 8000);
-  if (!transcript) throw new Error("Record or type the purchase note first.");
-  const [mills, open] = await Promise.all([
-    db.mill.findMany({ where: { factoryId: user.factoryId } }),
-    db.saleOrder.findMany({ where: { factoryId: user.factoryId, status: { in: ["draft", "approved", "in_production"] } }, select: { id: true, number: true, styleName: true }, take: 100 }),
-  ]);
-  const draft = await draftVoicePO(user.factoryId, transcript, mills.map(millInfo), open.map((o) => `${o.number} (${o.styleName})`));
-  const data = draft.data;
-  const mill = data.millName ? mills.find((m) => m.name.toLowerCase() === data.millName!.toLowerCase()) : undefined;
-  const so = data.linkedOrderNumber ? open.find((o) => o.number === data.linkedOrderNumber!.toUpperCase()) : undefined;
-  const po = await db.purchaseOrder.create({
-    data: {
-      factoryId: user.factoryId,
-      number: await nextNumber(user.factoryId, "po"),
-      millId: mill?.id ?? null,
-      millName: (mill?.name ?? data.millName)?.slice(0, 120) ?? null,
-      saleOrderId: so?.id ?? null,
-      fabric: data.fabric.slice(0, 80) || "Fabric",
-      color: data.color,
-      gsm: data.gsm != null && data.gsm > 0 && data.gsm < 2000 ? data.gsm : null,
-      quantity: Math.min(Math.max(0, data.quantity), 10_000_000),
-      unit: data.unit,
-      rateMinor: toMinor(data.rate),
-      needBy: isoOrNull(data.needBy),
-      source: "voice",
-      rawInput: transcript,
-      aiNotes: engineNote(draft, data.reasoning),
-    },
-  });
-  await logEvent(user.factoryId, actor(user), "po.drafted", `${po.number} from voice`);
-  redirect(`/app/purchase-orders/${po.id}`);
-}
-
 // ------------------------------------------------------------------ Shop floor
 
 export async function recordProduction(lotId: string, form: FormData) {
@@ -390,23 +285,26 @@ export async function recordProduction(lotId: string, form: FormData) {
 
 export async function dispatchLot(lotId: string) {
   const user = await actingUser("approver");
-  const lot = await db.lot.findFirst({ where: { id: String(lotId).slice(0, 40), factoryId: user.factoryId } });
-  if (!lot) throw new Error("Lot not found");
-  if (lot.packed < lot.targetQty) throw new Error("Pack the whole lot before dispatch.");
-  await db.lot.update({ where: { id: lot.id }, data: { stage: "dispatched" } });
-  const open = await db.lot.count({ where: { saleOrderId: lot.saleOrderId, stage: { not: "dispatched" } } });
-  if (open === 0) await db.saleOrder.update({ where: { id: lot.saleOrderId }, data: { status: "dispatched" } });
-  await logEvent(user.factoryId, actor(user), "lot.dispatched", lot.number);
+  const r = await shipLot(user.factoryId, String(lotId).slice(0, 40), user.name);
+  if (!r.ok) throw new Error(r.error);
+  await logEvent(user.factoryId, actor(user), "lot.dispatched", `${r.lot.number} on ${r.shipment.number}`);
   revalidatePath("/app/floor");
 }
 
 // ------------------------------------------------------------------ Masters
 
+/** Optional GSTIN. A wrong character here would make every invoice to this party wrong, so it is checked. */
+function gstinField(form: FormData) {
+  const g = str(form, "gstin", 15).toUpperCase();
+  if (g && !validGstin(g)) throw new Error("That GSTIN is not valid. Check it against the registration certificate.");
+  return g || null;
+}
+
 export async function saveBuyer(form: FormData) {
   const user = await actingUser();
   const name = str(form, "name", 120);
   if (!name) throw new Error("Name is required");
-  const data = { name, phone: normalisePhone(str(form, "phone", 20)), email: optStr(form, "email", 254), gstin: optStr(form, "gstin", 15), notes: optStr(form, "notes", 2000) };
+  const data = { name, phone: normalisePhone(str(form, "phone", 20)), email: optStr(form, "email", 254), gstin: gstinField(form), notes: optStr(form, "notes", 2000), address: optStr(form, "address", 300), pincode: optStr(form, "pincode", 6), creditDays: Math.round(optNum(form, "creditDays", 365) ?? 30) };
   const id = optStr(form, "id", 40);
   if (id) await db.buyer.updateMany({ where: { id, factoryId: user.factoryId }, data });
   else await db.buyer.create({ data: { ...data, factoryId: user.factoryId } });
@@ -430,6 +328,8 @@ export async function saveMill(form: FormData) {
     email: optStr(form, "email", 254),
     fabrics: optStr(form, "fabrics", 300),
     defaultRateMinor: toMinor(optNum(form, "defaultRate", 1_000_000)),
+    gstin: gstinField(form),
+    leadTimeDays: Math.round(optNum(form, "leadTimeDays", 365) ?? 14),
   };
   const id = optStr(form, "id", 40);
   if (id) await db.mill.updateMany({ where: { id, factoryId: user.factoryId }, data });
@@ -459,7 +359,10 @@ export async function saveFactory(form: FormData) {
     data: {
       name: str(form, "name", 120) || user.factory.name,
       city: optStr(form, "city", 80),
-      gstin: optStr(form, "gstin", 15),
+      gstin: gstinField(form),
+      address: optStr(form, "address", 300),
+      pincode: optStr(form, "pincode", 6),
+      bankDetails: optStr(form, "bankDetails", 300),
       waPhoneNumberId: wa,
       wastagePct: optNum(form, "wastagePct", 50) ?? 5,
     },

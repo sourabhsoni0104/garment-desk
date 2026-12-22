@@ -13,6 +13,13 @@ export const metadata = { title: "WhatsApp inbox" };
 const INTENT: Record<string, { label: string; tone: string }> = {
   new_order: { label: "New order", tone: "bg-brand-mist text-link" },
   production_update: { label: "Floor update", tone: "bg-info-bg text-info" },
+  attendance: { label: "Attendance", tone: "bg-ok-bg text-ok" },
+  task: { label: "Task", tone: "bg-info-bg text-info" },
+  pay: { label: "Pay question", tone: "bg-plum-bg text-plum" },
+  mill_update: { label: "Mill reply", tone: "bg-aqua-bg text-aqua" },
+  approval: { label: "Approval", tone: "bg-brand-mist text-link" },
+  expense: { label: "Expense", tone: "bg-warn-bg text-warn" },
+  question: { label: "Question", tone: "bg-plum-bg text-plum" },
   status_query: { label: "Status question", tone: "bg-plum-bg text-plum" },
   other: { label: "Other", tone: "bg-raised text-muted" },
 };
@@ -21,24 +28,28 @@ function linkFor(type: string | null, id: string | null) {
   if (!type || !id) return null;
   if (type === "saleOrder") return { href: `/app/orders/${id}`, label: "Open the draft order" };
   if (type === "purchaseOrder") return { href: `/app/purchase-orders/${id}`, label: "Open the mill PO" };
-  if (type === "lot") return { href: `/app/floor`, label: "Open the shop floor" };
+  if (type === "lot") return { href: `/app/lots/${id}`, label: "Open the lot" };
   return null;
 }
 
 export default async function Inbox({ searchParams }: { searchParams: Promise<{ c?: string; new?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  const [messages, team, buyers] = await Promise.all([
+  const [messages, team, buyers, workers, mills] = await Promise.all([
     db.message.findMany({ where: { factoryId: user.factoryId }, orderBy: { createdAt: "desc" }, take: 300 }),
     db.user.findMany({ where: { factoryId: user.factoryId, phone: { not: null } }, select: { name: true, phone: true } }),
     db.buyer.findMany({ where: { factoryId: user.factoryId, phone: { not: null } }, select: { name: true, phone: true }, take: 50 }),
+    db.worker.findMany({ where: { factoryId: user.factoryId, phone: { not: null }, active: true }, select: { name: true, phone: true } }),
+    db.mill.findMany({ where: { factoryId: user.factoryId, phone: { not: null } }, select: { name: true, phone: true } }),
   ]);
   const connected = whatsappConfigured() && !!user.factory.waPhoneNumberId;
   const approver = canApprove(user);
 
   // Who is behind each number: a team member, a saved buyer, or someone we only know by the name they sent.
-  const known = new Map<string, { name: string; kind: "Team" | "Buyer" }>();
+  const known = new Map<string, { name: string; kind: "Team" | "Buyer" | "Worker" | "Mill" }>();
   for (const b of buyers) known.set(b.phone!, { name: b.name, kind: "Buyer" });
+  for (const m of mills) known.set(m.phone!, { name: m.name, kind: "Mill" });
+  for (const w of workers) known.set(w.phone!, { name: w.name, kind: "Worker" });
   for (const t of team) known.set(t.phone!, { name: t.name, kind: "Team" });
 
   // One conversation per phone number, newest first.
@@ -58,7 +69,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <>
-      <PageHeader title="WhatsApp inbox" subtitle="Buyer orders, floor updates and status questions, read and sorted for you.">
+      <PageHeader title="WhatsApp inbox" subtitle="Orders, attendance, piece counts, mill replies and questions, read and sorted for you.">
         <span className={`pill normal-case ${connected ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn"}`}>{connected ? "WhatsApp connected" : "WhatsApp not connected"}</span>
       </PageHeader>
 
@@ -113,7 +124,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   )}
                   <div>
                     <h2 className="text-sm font-semibold">New test message</h2>
-                    <p className="text-xs text-muted">Handled exactly like a real WhatsApp message. Nothing is sent to anyone.</p>
+                    <p className="text-xs text-muted">Handled like a real message and changes real records. The reply is not sent to anyone.</p>
                   </div>
                 </div>
                 <div className="grid flex-1 content-start gap-4 overflow-y-auto p-4 sm:grid-cols-2">
@@ -122,9 +133,11 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                     <input id="t-phone" name="phone" className="input num" list="known-phones" placeholder="919876543210" required />
                     <datalist id="known-phones">
                       {team.map((s) => <option key={s.phone!} value={s.phone!}>{s.name} (team)</option>)}
+                      {workers.map((b) => <option key={b.phone!} value={b.phone!}>{b.name} (worker)</option>)}
+                      {mills.map((b) => <option key={b.phone!} value={b.phone!}>{b.name} (mill)</option>)}
                       {buyers.map((b) => <option key={b.phone!} value={b.phone!}>{b.name} (buyer)</option>)}
                     </datalist>
-                    <p className="mt-1 text-xs text-muted">A team member’s number posts a floor update. Any other number is treated as a buyer.</p>
+                    <p className="mt-1 text-xs text-muted">Team, worker and mill numbers are recognised. Any other number is treated as a buyer.</p>
                   </div>
                   <div>
                     <label className="label" htmlFor="t-name">Sender name (optional)</label>
@@ -133,7 +146,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<{ 
                   <div className="sm:col-span-2">
                     <label className="label" htmlFor="t-body">Message</label>
                     <textarea id="t-body" name="body" rows={5} className="input" required placeholder={"Need 300 pcs black cotton t-shirts S:60 M:120 L:120, rate 180, ship 20 Dec"} />
-                    <p className="mt-1 text-xs text-muted">For a floor update, try: LOT-101 stitching 150 done</p>
+                    <p className="mt-1 text-xs text-muted">Workers: “hazir”, “lot 101 silai 40”. Mills: “PO-101 confirm, 5 Jan”. Owners: “approve SO-103”, “late orders”.</p>
                   </div>
                 </div>
                 <div className="flex justify-end border-t border-line p-3">

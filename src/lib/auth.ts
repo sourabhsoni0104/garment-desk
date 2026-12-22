@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
+import { UserError } from "./input";
 import { randomToken, rateLimit, requestMeta, sha256 } from "./security";
 import { SESSION_ABSOLUTE_SECONDS, SESSION_COOKIE, SESSION_IDLE_SECONDS, sessionCookieOptions } from "./session";
 
@@ -94,7 +95,7 @@ export function canApprove(user: { role: string }) {
 
 export async function requireApprover() {
   const user = await requireUser();
-  if (!canApprove(user)) throw new Error("Only an owner or manager can do this.");
+  if (!canApprove(user)) throw new UserError("Only an owner or manager can do this.");
   return user;
 }
 
@@ -105,12 +106,12 @@ export async function requireApprover() {
 export async function actingUser(role: "any" | "approver" | "owner" = "any"): Promise<CurrentUser> {
   const user = role === "owner" ? await requireOwner() : role === "approver" ? await requireApprover() : await requireUser();
   const limit = await rateLimit(`act:${user.id}`, 120, 60);
-  if (!limit.ok) throw new Error("You’re doing that too fast. Wait a minute and try again.");
+  if (!limit.ok) throw new UserError("You’re doing that too fast. Wait a minute and try again.");
   return user;
 }
 
 export async function requireOwner() {
   const user = await requireUser();
-  if (user.role !== "owner") throw new Error("Only the workspace owner can do this.");
+  if (user.role !== "owner") throw new UserError("Only the workspace owner can do this.");
   return user;
 }

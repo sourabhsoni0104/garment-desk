@@ -1,5 +1,5 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { cronAllowed } from "@/lib/cron";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +14,7 @@ const DAY = 86_400_000;
  * Vercel Cron sends "Authorization: Bearer <CRON_SECRET>"; anything else is refused.
  */
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
-  const given = req.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const ok = !!secret && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-  if (!ok) return new NextResponse("Unauthorized", { status: 401 });
+  if (!cronAllowed(req)) return new NextResponse("Unauthorized", { status: 401 });
 
   const now = new Date();
   const [sessions, limits, challenges, resets, security] = await Promise.all([

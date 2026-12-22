@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
+import { cell } from "@/lib/csv";
 import { db, logEvent } from "@/lib/db";
 import { fromMinor, parseSizes } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-
-/** CSV cells: quote when needed and neutralise spreadsheet formula injection (=, +, -, @). */
-function cell(v: unknown) {
-  let s = v == null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 /** CSV export of sale orders for the signed-in factory (max 10,000 rows). */
 export async function GET() {

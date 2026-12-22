@@ -25,20 +25,31 @@ datasource db {
 }
 
 model Factory {
-  id              String   @id @default(uuid())
-  name            String
-  gstin           String?
-  city            String?
+  id               String   @id @default(uuid())
+  name             String
+  gstin            String?
+  city             String?
+  address          String?
+  pincode          String?
+  bankDetails      String?
   // WhatsApp Cloud API phone_number_id that belongs to this factory.
-  waPhoneNumberId String?  @unique
+  waPhoneNumberId  String?  @unique
   // Default fabric wastage % used when the assistant drafts mill POs.
-  wastagePct      Float    @default(5)
+  wastagePct       Float    @default(5)
   // Max AI calls per day — protects your AI bill.
-  aiDailyLimit    Int      @default(300)
-  soSeq           Int      @default(0)
-  poSeq           Int      @default(0)
-  lotSeq          Int      @default(0)
-  createdAt       DateTime @default(now())
+  aiDailyLimit     Int      @default(300)
+  soSeq            Int      @default(0)
+  poSeq            Int      @default(0)
+  lotSeq           Int      @default(0)
+  // JSON array of module keys switched off in Settings (see src/lib/features.ts).
+  featuresOff      String   @default("[]")
+  // Draft purchase orders for missing materials as soon as a sale order is approved.
+  autoBuy          Boolean  @default(true)
+  // Flag a supplier bill when its rate is more than this % above the purchase order.
+  rateTolerancePct Float    @default(0)
+  // Rejections above this % at any checkpoint put the lot on hold.
+  qcMaxRejectPct   Float    @default(4)
+  createdAt        DateTime @default(now())
 
   users          User[]
   buyers         Buyer[]
@@ -48,17 +59,40 @@ model Factory {
   lots           Lot[]
   messages       Message[]
   events         Event[]
+  counters       Counter[]
+  stores         Store[]
+  items          Item[]
+  styles         Style[]
+  stockMoves     StockMove[]
+  receipts       GoodsReceipt[]
+  bills          SupplierBill[]
+  invoices       Invoice[]
+  payments       Payment[]
+  expenses       Expense[]
+  workers        Worker[]
+  attendance     Attendance[]
+  wageEntries    WageEntry[]
+  tasks          Task[]
+  workCenters    WorkCenter[]
+  jobCards       JobCard[]
+  downtime       Downtime[]
+  qcChecks       QcCheck[]
+  jobWork        JobWork[]
+  shipments      Shipment[]
+  milestones     Milestone[]
+  samples        Sample[]
+  proposals      Proposal[]
 }
 
 model User {
-  id                String    @id @default(uuid())
+  id                String           @id @default(uuid())
   factoryId         String
-  factory           Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  factory           Factory          @relation(fields: [factoryId], references: [id], onDelete: Cascade)
   name              String
-  email             String    @unique
+  email             String           @unique
   passwordHash      String
   // owner | manager | supervisor
-  role              String    @default("owner")
+  role              String           @default("owner")
   // E.164 digits without "+", used to match WhatsApp senders.
   phone             String?
   passwordChangedAt DateTime?
@@ -70,7 +104,7 @@ model User {
   totpLastStep      Int?
   // JSON array of SHA-256 hashes of unused one-time recovery codes.
   recoveryCodes     String?
-  createdAt         DateTime  @default(now())
+  createdAt         DateTime         @default(now())
   sessions          Session[]
   loginChallenges   LoginChallenge[]
   passwordResets    PasswordReset[]
@@ -110,6 +144,10 @@ model Buyer {
   email      String?
   gstin      String?
   notes      String?
+  address    String?
+  pincode    String?
+  // Days allowed for payment.
+  creditDays Int         @default(30)
   createdAt  DateTime    @default(now())
   saleOrders SaleOrder[]
 
@@ -127,8 +165,14 @@ model Mill {
   fabrics          String?
   // Indicative rate per unit in paise, for the assistant to use when drafting.
   defaultRateMinor Int?
+  gstin            String?
+  leadTimeDays     Int             @default(14)
+  // Random secret in the supplier's private web link (/v/<token>). Null = link switched off.
+  portalToken      String?         @unique
   createdAt        DateTime        @default(now())
   purchaseOrders   PurchaseOrder[]
+  items            Item[]
+  bills            SupplierBill[]
 
   @@index([factoryId])
 }
@@ -153,6 +197,8 @@ model SaleOrder {
   unitPriceMinor Int?
   currency       String    @default("INR")
   notes          String?
+  styleId        String?
+  style          Style?    @relation(fields: [styleId], references: [id], onDelete: SetNull)
   // draft | approved | in_production | dispatched | cancelled
   status         String    @default("draft")
   // manual | paste | whatsapp | image | voice
@@ -167,42 +213,56 @@ model SaleOrder {
 
   purchaseOrders PurchaseOrder[]
   lots           Lot[]
+  invoices       Invoice[]
+  milestones     Milestone[]
+  samples        Sample[]
+  shipments      Shipment[]
 
   @@unique([factoryId, number])
   @@index([factoryId, status])
 }
 
 model PurchaseOrder {
-  id           String     @id @default(uuid())
+  id           String         @id @default(uuid())
   factoryId    String
-  factory      Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  factory      Factory        @relation(fields: [factoryId], references: [id], onDelete: Cascade)
   number       String
   millId       String?
-  mill         Mill?      @relation(fields: [millId], references: [id], onDelete: SetNull)
+  mill         Mill?          @relation(fields: [millId], references: [id], onDelete: SetNull)
   millName     String?
   saleOrderId  String?
-  saleOrder    SaleOrder? @relation(fields: [saleOrderId], references: [id], onDelete: SetNull)
+  saleOrder    SaleOrder?     @relation(fields: [saleOrderId], references: [id], onDelete: SetNull)
   fabric       String
   color        String?
   gsm          Int?
   // Fabric quantity (metres / kg / pieces) — not money, so a float is fine.
-  quantity     Float      @default(0)
+  quantity     Float          @default(0)
   // m | kg | pcs
-  unit         String     @default("m")
+  unit         String         @default("m")
   // Rate per unit in paise.
   rateMinor    Int?
   needBy       DateTime?
   notes        String?
-  // draft | approved | sent | received | cancelled
-  status       String     @default("draft")
+  itemId       String?
+  item         Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  // What the mill last told us: confirmed | in_progress | dispatched | rejected
+  millStatus   String?
+  millNote     String?
+  promisedDate DateTime?
+  sentAt       DateTime?
+  receivedAt   DateTime?
+  // draft | approved | sent | part_received | received | cancelled
+  status       String         @default("draft")
   // manual | loom (AI draft from a sale order) | voice | whatsapp
-  source       String     @default("manual")
+  source       String         @default("manual")
   rawInput     String?
   aiNotes      String?
   approvedById String?
   approvedAt   DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  receipts     GoodsReceipt[]
+  bills        SupplierBill[]
 
   @@unique([factoryId, number])
   @@index([factoryId, status])
@@ -220,11 +280,20 @@ model Lot {
   stitched    Int             @default(0)
   finished    Int             @default(0)
   packed      Int             @default(0)
+  // Which unit makes it, for owners with more than one plant.
+  plant       String?
+  // On hold after a failed quality check: cannot be dispatched until released.
+  onHold      Boolean         @default(false)
   // cutting | stitching | finishing | packing | packed | dispatched
   stage       String          @default("cutting")
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   logs        ProductionLog[]
+  jobCards    JobCard[]
+  qcChecks    QcCheck[]
+  jobWork     JobWork[]
+  stockMoves  StockMove[]
+  tasks       Task[]
 
   @@unique([factoryId, number])
   @@index([factoryId, stage])
@@ -238,11 +307,15 @@ model ProductionLog {
   qty       Int
   note      String?
   byName    String?
+  // Set when the pieces belong to a named worker: this is what piece-rate pay is worked out from.
+  workerId  String?
+  worker    Worker?  @relation(fields: [workerId], references: [id], onDelete: SetNull)
   // app | whatsapp
   source    String   @default("app")
   createdAt DateTime @default(now())
 
   @@index([lotId])
+  @@index([workerId, createdAt])
 }
 
 model Message {
@@ -321,4 +394,515 @@ model PasswordReset {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// ====================================================================== Factory OS
+
+/// Running numbers for documents beyond SO/PO/LOT (GRN, job cards, GST invoices per financial year...).
+model Counter {
+  id        String  @id @default(uuid())
+  factoryId String
+  factory   Factory @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  kind      String
+  seq       Int     @default(0)
+
+  @@unique([factoryId, kind])
+}
+
+/// A warehouse, store room or shop-floor location that holds stock.
+model Store {
+  id        String      @id @default(uuid())
+  factoryId String
+  factory   Factory     @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  name      String
+  plant     String?
+  createdAt DateTime    @default(now())
+  moves     StockMove[]
+
+  @@unique([factoryId, name])
+}
+
+/// Catalogue: fabric, thread, trims, packing material and finished goods.
+model Item {
+  id           String   @id @default(uuid())
+  factoryId    String
+  factory      Factory  @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  sku          String
+  name         String
+  // fabric | thread | trim | packing | finished
+  kind         String   @default("fabric")
+  // m | kg | pcs | cone
+  unit         String   @default("m")
+  color        String?
+  gsm          Int?
+  hsn          String?
+  // Usual purchase rate per unit in paise.
+  rateMinor    Int?
+  reorderLevel Float    @default(0)
+  millId       String?
+  mill         Mill?    @relation(fields: [millId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  bomLines       BomLine[]
+  moves          StockMove[]
+  purchaseOrders PurchaseOrder[]
+  receipts       GoodsReceipt[]
+
+  @@unique([factoryId, sku])
+  @@index([factoryId, kind])
+}
+
+/// Stock ledger. Stock on hand is always the sum of these rows; nothing stores a balance.
+model StockMove {
+  id        String   @id @default(uuid())
+  factoryId String
+  factory   Factory  @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  // Signed: + into the store, - out of it.
+  qty       Float
+  // receipt | issue | return | transfer | adjust | output | dispatch
+  kind      String
+  rateMinor Int?
+  // Supplier roll, dye lot or our own batch.
+  batch     String?
+  lotId     String?
+  lot       Lot?     @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  receiptId String?
+  note      String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@index([factoryId, itemId])
+  @@index([lotId])
+}
+
+/// A style master: tech pack, bill of materials and standard cost.
+model Style {
+  id              String      @id @default(uuid())
+  factoryId       String
+  factory         Factory     @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  garmentType     String?
+  hsn             String?
+  // Cut-make-trim and overhead cost per piece, paise.
+  labourMinor     Int         @default(0)
+  overheadMinor   Int         @default(0)
+  marginPct       Float       @default(15)
+  techPack        String?
+  techPackVersion Int         @default(1)
+  createdAt       DateTime    @default(now())
+  bom             BomLine[]
+  saleOrders      SaleOrder[]
+  samples         Sample[]
+
+  @@unique([factoryId, code])
+}
+
+model BomLine {
+  id         String @id @default(uuid())
+  styleId    String
+  style      Style  @relation(fields: [styleId], references: [id], onDelete: Cascade)
+  itemId     String
+  item       Item   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  qtyPer     Float
+  wastagePct Float  @default(0)
+
+  @@unique([styleId, itemId])
+}
+
+/// Goods receipt note (gate entry). Accepted quantity is posted to stock as a batch.
+model GoodsReceipt {
+  id           String         @id @default(uuid())
+  factoryId    String
+  factory      Factory        @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number       String
+  poId         String?
+  po           PurchaseOrder? @relation(fields: [poId], references: [id], onDelete: SetNull)
+  itemId       String?
+  item         Item?          @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  received     Float
+  rejected     Float          @default(0)
+  batch        String
+  shade        String?
+  shrinkagePct Float?
+  gsm          Int?
+  qcNote       String?
+  vehicle      String?
+  byName       String?
+  createdAt    DateTime       @default(now())
+
+  @@unique([factoryId, number])
+  @@index([poId])
+}
+
+/// Accounts payable.
+model SupplierBill {
+  id            String         @id @default(uuid())
+  factoryId     String
+  factory       Factory        @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number        String
+  millId        String?
+  mill          Mill?          @relation(fields: [millId], references: [id], onDelete: SetNull)
+  supplier      String
+  supplierGstin String?
+  poId          String?
+  po            PurchaseOrder? @relation(fields: [poId], references: [id], onDelete: SetNull)
+  billDate      DateTime
+  dueDate       DateTime?
+  qty           Float?
+  rateMinor     Int?
+  taxableMinor  Int
+  gstMinor      Int            @default(0)
+  // Why a person should look before paying (rate or quantity above the PO...).
+  flag          String?
+  // open | cancelled
+  status        String         @default("open")
+  createdAt     DateTime       @default(now())
+  payments      Payment[]
+
+  // The same supplier bill cannot be entered twice.
+  @@unique([factoryId, supplier, number])
+}
+
+/// GST tax invoice.
+model Invoice {
+  id            String     @id @default(uuid())
+  factoryId     String
+  factory       Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number        String
+  saleOrderId   String?
+  saleOrder     SaleOrder? @relation(fields: [saleOrderId], references: [id], onDelete: SetNull)
+  buyerName     String
+  buyerGstin    String?
+  buyerAddress  String?
+  // Two-digit GST state code of the place of supply.
+  placeOfSupply String
+  invoiceDate   DateTime
+  dueDate       DateTime?
+  description   String
+  hsn           String
+  qty           Int
+  rateMinor     Int
+  taxableMinor  Int
+  gstPct        Float
+  cgstMinor     Int        @default(0)
+  sgstMinor     Int        @default(0)
+  igstMinor     Int        @default(0)
+  totalMinor    Int
+  // issued | cancelled
+  status        String     @default("issued")
+  // E-invoice. irnMode: mock (test value, not valid for GST) | portal (typed in from the government portal)
+  irn           String?
+  irnMode       String?
+  ackNo         String?
+  signedQr      String?
+  ewayBill      String?
+  createdAt     DateTime   @default(now())
+  payments      Payment[]
+
+  @@unique([factoryId, number])
+  @@index([factoryId, invoiceDate])
+}
+
+/// Money in (against an invoice) or out (against a supplier bill).
+model Payment {
+  id          String        @id @default(uuid())
+  factoryId   String
+  factory     Factory       @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  // in | out
+  direction   String
+  invoiceId   String?
+  invoice     Invoice?      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  billId      String?
+  bill        SupplierBill? @relation(fields: [billId], references: [id], onDelete: Cascade)
+  amountMinor Int
+  // bank | upi | cash | cheque
+  mode        String        @default("bank")
+  reference   String?
+  paidAt      DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+
+  @@index([factoryId, paidAt])
+}
+
+model Expense {
+  id          String   @id @default(uuid())
+  factoryId   String
+  factory     Factory  @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  category    String
+  note        String?
+  amountMinor Int
+  spentAt     DateTime @default(now())
+  byName      String?
+  source      String   @default("app")
+  createdAt   DateTime @default(now())
+
+  @@index([factoryId, spentAt])
+}
+
+/// People on the floor. They do not sign in: they use WhatsApp from the number saved here.
+model Worker {
+  id         String          @id @default(uuid())
+  factoryId  String
+  factory    Factory         @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  name       String
+  phone      String?
+  // en | hi
+  language   String          @default("hi")
+  // cutting | stitching | finishing | packing | helper
+  skill      String          @default("stitching")
+  // daily | piece | monthly
+  wageType   String          @default("daily")
+  // Paise per day, per piece or per month.
+  wageMinor  Int             @default(0)
+  plant      String?
+  active     Boolean         @default(true)
+  createdAt  DateTime        @default(now())
+  attendance Attendance[]
+  wages      WageEntry[]
+  tasks      Task[]
+  logs       ProductionLog[]
+
+  @@unique([factoryId, phone])
+}
+
+model Attendance {
+  id            String    @id @default(uuid())
+  factoryId     String
+  factory       Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  workerId      String
+  worker        Worker    @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  // YYYY-MM-DD in India time.
+  day           String
+  // present | half | absent | leave
+  status        String    @default("present")
+  inAt          DateTime?
+  outAt         DateTime?
+  overtimeHours Float     @default(0)
+  source        String    @default("app")
+
+  @@unique([workerId, day])
+  @@index([factoryId, day])
+}
+
+/// Advances, bonuses, deductions and wages already paid.
+model WageEntry {
+  id          String   @id @default(uuid())
+  factoryId   String
+  factory     Factory  @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  workerId    String
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  // advance | bonus | deduction | paid
+  kind        String
+  amountMinor Int
+  // YYYY-MM
+  month       String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@index([factoryId, month])
+}
+
+model Task {
+  id        String    @id @default(uuid())
+  factoryId String
+  factory   Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number    String
+  title     String
+  workerId  String?
+  worker    Worker?   @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  lotId     String?
+  lot       Lot?      @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  dueAt     DateTime?
+  // open | done
+  status    String    @default("open")
+  doneAt    DateTime?
+  notified  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@unique([factoryId, number])
+  @@index([factoryId, status])
+}
+
+/// A sewing line, cutting table, press or packing bench.
+model WorkCenter {
+  id             String     @id @default(uuid())
+  factoryId      String
+  factory        Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  name           String
+  stage          String     @default("stitching")
+  capacityPerDay Int        @default(300)
+  plant          String?
+  createdAt      DateTime   @default(now())
+  jobCards       JobCard[]
+  downtime       Downtime[]
+
+  @@unique([factoryId, name])
+}
+
+/// One stage of one lot on one work centre. A stage can be split over several centres.
+model JobCard {
+  id           String     @id @default(uuid())
+  factoryId    String
+  factory      Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number       String
+  lotId        String
+  lot          Lot        @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  workCenterId String
+  workCenter   WorkCenter @relation(fields: [workCenterId], references: [id], onDelete: Cascade)
+  stage        String
+  qty          Int
+  done         Int        @default(0)
+  startDay     String
+  endDay       String
+  createdAt    DateTime   @default(now())
+
+  @@unique([factoryId, number])
+  @@index([workCenterId])
+}
+
+model Downtime {
+  id           String     @id @default(uuid())
+  factoryId    String
+  factory      Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  workCenterId String
+  workCenter   WorkCenter @relation(fields: [workCenterId], references: [id], onDelete: Cascade)
+  reason       String
+  minutes      Int
+  day          String
+  byName       String?
+  createdAt    DateTime   @default(now())
+
+  @@index([factoryId, day])
+}
+
+model QcCheck {
+  id        String   @id @default(uuid())
+  factoryId String
+  factory   Factory  @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  lotId     String
+  lot       Lot      @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  // cutting | stitching | finishing | packing | final
+  stage     String
+  checked   Int
+  rejected  Int      @default(0)
+  rework    Int      @default(0)
+  // JSON array of defect names
+  defects   String   @default("[]")
+  // pass | fail
+  result    String
+  note      String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@index([factoryId, createdAt])
+  @@index([lotId])
+}
+
+/// Work sent outside (embroidery, washing, printing) on a returnable challan.
+model JobWork {
+  id          String    @id @default(uuid())
+  factoryId   String
+  factory     Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number      String
+  lotId       String?
+  lot         Lot?      @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  vendor      String
+  vendorGstin String?
+  process     String
+  description String
+  hsn         String?
+  qtySent     Int
+  qtyBack     Int       @default(0)
+  qtyLoss     Int       @default(0)
+  valueMinor  Int       @default(0)
+  rateMinor   Int       @default(0)
+  sentAt      DateTime
+  dueAt       DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([factoryId, number])
+}
+
+model Shipment {
+  id          String    @id @default(uuid())
+  factoryId   String
+  factory     Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  number      String
+  saleOrderId String
+  saleOrder   SaleOrder @relation(fields: [saleOrderId], references: [id], onDelete: Cascade)
+  qty         Int
+  cartons     Int       @default(1)
+  carrier     String?
+  vehicle     String?
+  lrNumber    String?
+  // dispatched | delivered
+  status      String    @default("dispatched")
+  shippedAt   DateTime  @default(now())
+  deliveredAt DateTime?
+
+  @@unique([factoryId, number])
+}
+
+/// Time-and-action calendar for an order, counted back from the ship date.
+model Milestone {
+  id          String    @id @default(uuid())
+  factoryId   String
+  factory     Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  saleOrderId String
+  saleOrder   SaleOrder @relation(fields: [saleOrderId], references: [id], onDelete: Cascade)
+  name        String
+  dueAt       DateTime
+  doneAt      DateTime?
+
+  @@unique([saleOrderId, name])
+  @@index([factoryId, dueAt])
+}
+
+model Sample {
+  id          String     @id @default(uuid())
+  factoryId   String
+  factory     Factory    @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  saleOrderId String?
+  saleOrder   SaleOrder? @relation(fields: [saleOrderId], references: [id], onDelete: SetNull)
+  styleId     String?
+  style       Style?     @relation(fields: [styleId], references: [id], onDelete: SetNull)
+  // proto | fit | size_set | pre_production | shipment
+  kind        String     @default("proto")
+  revision    Int        @default(1)
+  // making | sent | approved | changes
+  status      String     @default("making")
+  comments    String?
+  dueAt       DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([factoryId, status])
+}
+
+/// Something an agent suggests. Nothing happens until an owner or manager approves it.
+model Proposal {
+  id        String    @id @default(uuid())
+  factoryId String
+  factory   Factory   @relation(fields: [factoryId], references: [id], onDelete: Cascade)
+  // demand | supplier | delivery | receivables
+  agent     String
+  title     String
+  reason    String
+  // draft_po | whatsapp | none
+  action    String    @default("none")
+  payload   String    @default("{}")
+  // Stops the same suggestion being raised twice while one is waiting.
+  dedupe    String
+  // open | approved | dismissed
+  status    String    @default("open")
+  decidedBy String?
+  decidedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([factoryId, status])
 }

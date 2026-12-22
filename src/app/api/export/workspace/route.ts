@@ -35,16 +35,24 @@ export async function POST(req: NextRequest) {
     // Never export password hashes, two-step secrets, recovery codes or session tokens.
     db.user.findMany({ where: { factoryId: f }, select: { id: true, name: true, email: true, role: true, phone: true, createdAt: true } }),
     db.buyer.findMany({ where: { factoryId: f } }),
-    db.mill.findMany({ where: { factoryId: f } }),
+    // The mills' private page links work like passwords, so they stay out.
+    db.mill.findMany({ where: { factoryId: f }, omit: { portalToken: true } }),
     db.saleOrder.findMany({ where: { factoryId: f } }),
     db.purchaseOrder.findMany({ where: { factoryId: f } }),
     db.lot.findMany({ where: { factoryId: f }, include: { logs: true } }),
     db.message.findMany({ where: { factoryId: f } }),
     db.event.findMany({ where: { factoryId: f }, orderBy: { createdAt: "desc" }, take: 20_000 }),
   ]);
+  const where = { where: { factoryId: f } };
+  const [stores, items, styles, stockMoves, receipts, bills, invoices, payments, expenses, workers, attendance, wageEntries, tasks, workCenters, jobCards, downtime, qcChecks, jobWork, shipments, milestones, samples, proposals] = await Promise.all([
+    db.store.findMany(where), db.item.findMany(where), db.style.findMany({ ...where, include: { bom: true } }), db.stockMove.findMany(where), db.goodsReceipt.findMany(where), db.supplierBill.findMany(where),
+    db.invoice.findMany(where), db.payment.findMany(where), db.expense.findMany(where), db.worker.findMany(where), db.attendance.findMany(where), db.wageEntry.findMany(where), db.task.findMany(where),
+    db.workCenter.findMany(where), db.jobCard.findMany(where), db.downtime.findMany(where), db.qcCheck.findMany(where), db.jobWork.findMany(where), db.shipment.findMany(where), db.milestone.findMany(where), db.sample.findMany(where), db.proposal.findMany(where),
+  ]);
   await logEvent(f, { id: user.id, name: user.name }, "export.workspace_json");
   const body = JSON.stringify(
-    { exportedAt: new Date().toISOString(), note: "Money fields ending in Minor are in paise (1/100 of the currency unit).", factory, users, buyers, mills, saleOrders, purchaseOrders, lots, messages, events },
+    { exportedAt: new Date().toISOString(), note: "Money fields ending in Minor are in paise (1/100 of the currency unit).", factory, users, buyers, mills, saleOrders, purchaseOrders, lots, messages, events,
+      stores, items, styles, stockMoves, receipts, bills, invoices, payments, expenses, workers, attendance, wageEntries, tasks, workCenters, jobCards, downtime, qcChecks, jobWork, shipments, milestones, samples, proposals },
     null,
     2,
   );

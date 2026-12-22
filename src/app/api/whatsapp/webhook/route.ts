@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { handleInbound } from "@/lib/inbound";
-import { sendWhatsAppText, verifySignature } from "@/lib/whatsapp";
+import { canRead, transcribe } from "@/lib/loom";
+import { langOf, SAY } from "@/lib/people";
+import { rateLimit } from "@/lib/security";
+import { MAX_UPLOAD, sniffType } from "@/lib/upload";
+import { downloadMedia, sendWhatsAppText, verifySignature } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +27,9 @@ type WaMessage = {
   type: string;
   text?: { body: string };
   button?: { text: string };
+  audio?: { id: string };
+  image?: { id: string; caption?: string };
+  document?: { id: string; caption?: string };
   interactive?: { button_reply?: { title: string }; list_reply?: { title: string } };
 };
 type WaChange = {
@@ -60,17 +67,40 @@ export async function POST(req: NextRequest) {
       for (const m of v.messages) {
         const name = v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name ?? null;
         const body = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title;
-        if (!body) {
-          // Voice notes and images need a media pipeline (see DEPLOYMENT.md). Ask for text for now.
-          await sendWhatsAppText(
-            phoneNumberId,
-            m.from,
-            "Thanks! Please send this as a text message, or upload the PO photo in the app.",
-          );
-          continue;
-        }
         try {
-          await handleInbound({ factoryId: factory.id, phone: m.from, senderName: name, body, channel: "whatsapp", waId: m.id, phoneNumberId });
+          const from = { factoryId: factory.id, phone: m.from, senderName: name, channel: "whatsapp" as const, waId: m.id, phoneNumberId };
+          if (body) {
+            await handleInbound({ ...from, body });
+            continue;
+          }
+          // Meta may deliver the same message twice: do not pay for the same voice note twice.
+          if (await db.message.findUnique({ where: { waId: m.id } })) continue;
+          const limit = await rateLimit(`media:${factory.id}:${m.from}`, 30, 3600);
+          if (m.audio && limit.ok) {
+            const media = await downloadMedia(m.audio.id);
+            const text = media && (await transcribe(factory.id, media.data, media.mime));
+            if (text) {
+              await handleInbound({ ...from, body: text, voice: true });
+              continue;
+            }
+            const worker = await db.worker.findFirst({ where: { factoryId: factory.id, phone: m.from } });
+            const lang = worker ? langOf(worker) : "en";
+            await db.message.create({ data: { factoryId: factory.id, phone: m.from, senderName: name, body: "🎤 Voice note (could not be read)", intent: "other", waId: m.id } });
+            await sendWhatsAppText(phoneNumberId, m.from, SAY.noVoice[lang]());
+            continue;
+          }
+          const file = m.image ?? m.document;
+          if (file && limit.ok) {
+            const media = await downloadMedia(file.id, MAX_UPLOAD);
+            const type = media && sniffType(media.data);
+            const team = await db.user.findFirst({ where: { factoryId: factory.id, phone: m.from } });
+            if (type && !team && canRead(type)) {
+              await handleInbound({ ...from, body: file.caption || "(photo of an order)", attachment: { mediaType: type, base64: media!.data.toString("base64") } });
+              continue;
+            }
+          }
+          await db.message.create({ data: { factoryId: factory.id, phone: m.from, senderName: name, body: `(${m.type.slice(0, 20)} message)`, intent: "other", waId: m.id } });
+          await sendWhatsAppText(phoneNumberId, m.from, "Thanks! I can read text, voice notes and photos of purchase orders. Please send it as one of those. Supplier bills go in the app under Gate entry.");
         } catch (err) {
           console.error("[whatsapp] handler failed", err);
         }

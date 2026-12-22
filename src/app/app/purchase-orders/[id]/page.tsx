@@ -4,6 +4,7 @@ import { canApprove, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, fmtMoney, fromMinor, isoDate } from "@/lib/format";
 import { Crumbs, DaysLeft, EngineBadge, FieldGroup, Notice, Status, Steps } from "@/components/ui";
+import { hasFeature } from "@/lib/features";
 import { Submit } from "@/components/submit";
 import { approvePO, deleteDraftPO, sendPO, setPOStatus, updatePO } from "../../actions";
 
@@ -12,7 +13,7 @@ const FLOW = ["draft", "approved", "sent", "received"];
 export default async function PODetail({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const po = await db.purchaseOrder.findFirst({ where: { id, factoryId: user.factoryId }, include: { saleOrder: true, mill: true } });
+  const po = await db.purchaseOrder.findFirst({ where: { id, factoryId: user.factoryId }, include: { saleOrder: true, mill: true, item: true, receipts: true } });
   if (!po) notFound();
   const [mills, orders] = await Promise.all([
     db.mill.findMany({ where: { factoryId: user.factoryId }, orderBy: { name: "asc" } }),
@@ -41,7 +42,7 @@ export default async function PODetail({ params }: { params: Promise<{ id: strin
       {po.status === "cancelled" ? (
         <Notice tone="danger" title="This PO is cancelled" />
       ) : (
-        <Steps steps={["Draft", "Approved", "Sent to mill", "Fabric received"]} current={FLOW.indexOf(po.status)} />
+        <Steps steps={["Draft", "Approved", "Sent to mill", "Received"]} current={po.status === "part_received" ? 2 : FLOW.indexOf(po.status)} />
       )}
 
       {po.status === "draft" && (
@@ -65,7 +66,16 @@ export default async function PODetail({ params }: { params: Promise<{ id: strin
           {po.mill?.phone ? `It will go to ${po.millName} on WhatsApp.` : "Add the mill's WhatsApp number on the Mills screen to send it by chat."}
         </Notice>
       )}
-      {po.status === "sent" && approver && (
+      {["sent", "part_received"].includes(po.status) && (
+        <Notice
+          tone={po.millStatus === "rejected" ? "danger" : po.millStatus ? "ok" : "info"}
+          title={po.millStatus === "rejected" ? "The mill says it cannot supply this" : po.millStatus ? `The mill says: ${po.millStatus.replace("_", " ")}` : "The mill has not answered yet"}
+          actions={hasFeature(user.factory, "goodsIn") ? <Link className="btn" href={`/app/gate?po=${po.id}`}>Record what arrived</Link> : undefined}
+        >
+          {[po.promisedDate && `Promised for ${fmtDate(po.promisedDate)}.`, po.millNote, po.status === "part_received" && `${po.receipts.reduce((a, r) => a + r.received - r.rejected, 0)} ${po.unit} accepted so far.`].filter(Boolean).join(" ")}
+        </Notice>
+      )}
+      {po.status === "sent" && approver && !hasFeature(user.factory, "goodsIn") && (
         <Notice title="Waiting for the fabric to arrive" actions={<form action={setPOStatus.bind(null, po.id, "received")}><Submit pending="Saving…">Mark received</Submit></form>} />
       )}
 
@@ -91,9 +101,9 @@ export default async function PODetail({ params }: { params: Promise<{ id: strin
               </div>
             </FieldGroup>
 
-            <FieldGroup title="Fabric">
+            <FieldGroup title="Material" hint={po.item ? `Catalogue code ${po.item.sku}` : undefined}>
               <div className="sm:col-span-2">
-                <label className="label" htmlFor="fabric">Fabric</label>
+                <label className="label" htmlFor="fabric">Material</label>
                 <input id="fabric" name="fabric" defaultValue={po.fabric} className="input" required />
               </div>
               <div>
@@ -115,7 +125,7 @@ export default async function PODetail({ params }: { params: Promise<{ id: strin
                 <div>
                   <label className="label" htmlFor="unit">Unit</label>
                   <select id="unit" name="unit" defaultValue={po.unit} className="input">
-                    <option value="m">m</option><option value="kg">kg</option><option value="pcs">pcs</option>
+                    <option value="m">m</option><option value="kg">kg</option><option value="pcs">pcs</option><option value="cone">cones</option>
                   </select>
                 </div>
               </div>
@@ -154,7 +164,7 @@ export default async function PODetail({ params }: { params: Promise<{ id: strin
           )}
           {po.rawInput && (
             <details className="border-t border-line px-5 py-4 text-sm">
-              <summary className="cursor-pointer text-xs font-medium text-muted">Show the original voice note</summary>
+              <summary className="cursor-pointer text-xs font-medium text-muted">Show the original note</summary>
               <p className="mt-3 whitespace-pre-wrap rounded-xl bg-raised p-3 text-ink">{po.rawInput}</p>
             </details>
           )}

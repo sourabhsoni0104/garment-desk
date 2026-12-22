@@ -42,6 +42,28 @@ export async function sendWhatsAppText(phoneNumberId: string, to: string, body: 
   }
 }
 
+/** Download a voice note or photo someone sent us. Returns null when it is missing, too large or refused. */
+export async function downloadMedia(mediaId: string, maxBytes = 10 * 1024 * 1024): Promise<{ data: Buffer; mime: string } | null> {
+  if (!whatsappConfigured() || !/^\d{5,40}$/.test(mediaId)) return null;
+  const headers = { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` };
+  try {
+    const meta = await fetch(`${GRAPH()}/${mediaId}`, { headers, signal: AbortSignal.timeout(10_000) });
+    if (!meta.ok) return null;
+    const { url, mime_type, file_size } = (await meta.json()) as { url?: string; mime_type?: string; file_size?: number };
+    if (!url || (file_size ?? 0) > maxBytes) return null;
+    // The access token goes along with this request, so only ever send it to Meta.
+    const host = new URL(url);
+    if (host.protocol !== "https:" || !/(^|\.)(fbsbx\.com|facebook\.com|fbcdn\.net|whatsapp\.net)$/.test(host.hostname)) return null;
+    const file = await fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(20_000) });
+    if (!file.ok || Number(file.headers.get("content-length") ?? 0) > maxBytes) return null;
+    const data = Buffer.from(await file.arrayBuffer());
+    return data.length > maxBytes ? null : { data, mime: mime_type ?? file.headers.get("content-type") ?? "application/octet-stream" };
+  } catch (err) {
+    console.error("[whatsapp] media", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 /** Normalise a phone number to digits only with country code (defaults to India). */
 export function normalisePhone(p: string | null | undefined): string | null {
   if (!p) return null;

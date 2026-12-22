@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { aiProvider, classifyInbound, draftMillPO, draftSaleOrder, draftVoicePO, reviewRisks, type LoomResult } from "@/lib/loom";
+import { aiProvider, classifyInbound, draftMillPO, draftSaleOrder, draftBuyNote, reviewRisks, type LoomResult } from "@/lib/loom";
 
 let factoryId = "";
 const show = (label: string, r: LoomResult<unknown>) => console.log(`\n── ${label} [${r.engine}${r.note ? `: ${r.note}` : ""}]\n${JSON.stringify(r.data, null, 1)}`);
@@ -82,7 +82,7 @@ describe("Groq live", () => {
   });
 
   it("mill PO from a Hinglish voice transcript", async () => {
-    const r = await draftVoicePO(
+    const r = await draftBuyNote(
       factoryId,
       "arvind mill ko bolo nau sau meter indigo denim chahiye, das ounce wala, rate do sau das rupaye, pachees november tak, SO 101 ke liye",
       mills,
@@ -90,9 +90,9 @@ describe("Groq live", () => {
     );
     show("voice PO", r);
     expect(r.engine).toBe("groq");
-    expect(r.data.millName).toBe("Arvind Mills");
-    expect(r.data.quantity).toBe(900);
-    expect(r.data.rate).toBe(210);
+    expect(r.data.supplier).toBe("Arvind Mills");
+    expect(r.data.lines).toHaveLength(1);
+    expect(r.data.lines[0]).toMatchObject({ quantity: 900, unit: "m", rate: 210 });
     expect(r.data.linkedOrderNumber).toBe("SO-101");
   });
 

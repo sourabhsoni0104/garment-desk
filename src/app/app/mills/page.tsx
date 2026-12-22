@@ -3,7 +3,12 @@ import { canApprove, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader, Panel } from "@/components/ui";
 import { fmtMoney, fromMinor } from "@/lib/format";
+import { headers } from "next/headers";
+import { ActionForm } from "@/components/action-form";
+import { Field } from "@/components/fields";
+import { hasFeature } from "@/lib/features";
 import { Submit } from "@/components/submit";
+import { setPortal } from "../factory-actions";
 import { deleteMill, saveMill } from "../actions";
 
 export const metadata = { title: "Mills" };
@@ -16,11 +21,13 @@ export default async function Mills() {
     orderBy: { name: "asc" },
   });
   const approver = canApprove(user);
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   const fabricsOf = (s: string | null) => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
   return (
     <>
-      <PageHeader title="Mills" subtitle="Your fabric suppliers. The fabrics and usual rate you save here decide which mill a drafted PO goes to." />
+      <PageHeader title="Mills" subtitle="Your suppliers of fabric, thread and trims. The fabrics and usual rate you save here decide which mill a drafted PO goes to." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel title="All mills" action={<span className="num text-xs text-muted">{mills.length}</span>} className="h-fit">
           {mills.length === 0 ? (
@@ -55,8 +62,21 @@ export default async function Mills() {
                         <div className="sm:col-span-2"><label className="label" htmlFor={`f-${m.id}`}>Fabrics, separated by commas</label><input id={`f-${m.id}`} name="fabrics" defaultValue={m.fabrics ?? ""} className="input" /></div>
                         <div><label className="label" htmlFor={`p-${m.id}`}>WhatsApp number</label><input id={`p-${m.id}`} name="phone" defaultValue={m.phone ?? ""} className="input num" /></div>
                         <div><label className="label" htmlFor={`e-${m.id}`}>Email</label><input id={`e-${m.id}`} name="email" type="email" defaultValue={m.email ?? ""} className="input" /></div>
+                        <Field label="GSTIN" name="gstin" defaultValue={m.gstin ?? ""} maxLength={15} />
+                        <Field label="Usual delivery time, days" name="leadTimeDays" type="number" defaultValue={m.leadTimeDays} />
                         <div className="sm:col-span-2"><Submit pending="Saving…">Save changes</Submit></div>
                       </form>
+                      {approver && hasFeature(user.factory, "whatsapp") && (
+                        <div className="mt-4 border-t border-line pt-4">
+                          <p className="text-sm font-medium">Private page for this mill</p>
+                          <p className="mt-0.5 text-xs text-muted">They can confirm orders, give dates and see their bills without signing in. Send it only to them.</p>
+                          {m.portalToken && <p className="num mt-2 break-all rounded-xl bg-raised p-3 text-xs">{origin}/v/{m.portalToken}</p>}
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <ActionForm action={setPortal.bind(null, m.id, true)} submit={m.portalToken ? "Replace the link" : "Create a link"} className="" buttonClass="btn-sm" />
+                            {m.portalToken && <ActionForm action={setPortal.bind(null, m.id, false)} submit="Switch off" className="" buttonClass="btn-sm" />}
+                          </div>
+                        </div>
+                      )}
                       {approver && (
                         <form action={deleteMill.bind(null, m.id)} className="mt-3 border-t border-line pt-3">
                           <button className="text-xs font-medium text-danger hover:underline">Delete this mill</button>
@@ -80,6 +100,8 @@ export default async function Mills() {
             </div>
             <div><label className="label" htmlFor="new-rate">Usual rate, ₹ per unit</label><input id="new-rate" name="defaultRate" type="number" step="0.01" className="input num" /></div>
             <div><label className="label" htmlFor="new-phone">WhatsApp number</label><input id="new-phone" name="phone" className="input num" placeholder="98765 43210" /></div>
+            <Field label="GSTIN" name="gstin" maxLength={15} />
+            <Field label="Usual delivery time, days" name="leadTimeDays" type="number" defaultValue={14} />
             <div><label className="label" htmlFor="new-email">Email</label><input id="new-email" name="email" type="email" className="input" /></div>
           </div>
           <div className="border-t border-line p-4"><Submit className="btn w-full" pending="Saving…">Add mill</Submit></div>

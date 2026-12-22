@@ -32,6 +32,7 @@ Set these in Vercel → Project → Settings → Environment Variables. Names an
 | `NEXT_PUBLIC_APP_NAME` | Optional. The name on the sign-in page. |
 | `NEXT_PUBLIC_SITE_URL` | Yes. The address of your app. |
 | `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Only for WhatsApp. |
+| `CRON_SECRET` | Yes. Any long random text. Without it the nightly clean-up and the morning agents do not run. |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional bot check on sign-in. |
 
 Add a key without it appearing on screen:
@@ -63,13 +64,20 @@ You use your own Meta account and your own number, so there is nothing to share 
 3. Redeploy so the app picks the settings up.
 4. In the Meta app's WhatsApp → Configuration, set the webhook URL to `https://<your-app-address>/api/whatsapp/webhook`, enter the same verify token, and subscribe to **messages**.
 5. In the app, open **Settings** and paste the number's **phone number ID** from Meta's API setup page.
-6. Add each supervisor in **Settings → Team** with their WhatsApp number, so their floor updates are recognised.
+6. Add supervisors in **Settings → Team**, workers in **Workers and pay → People**, and mills in **Mills**, each with their WhatsApp number, so their messages are recognised.
 
 What then happens to an incoming message:
 
 - From a **buyer** with an order in it: a draft sale order appears for approval.
 - From a **supervisor**, like "LOT-101 stitching 120": the lot's count is updated.
+- From a **worker**: attendance, piece counts, tasks and pay questions.
+- From a **mill**: its answer is saved on the purchase order.
+- From an **owner or manager**: approvals, expenses and questions.
 - From a **buyer** asking about their order: they get its status.
+
+Voice notes need `GROQ_API_KEY`: they are turned into text there.
+
+**WhatsApp only lets you write freely to someone within 24 hours of their last message.** POs to mills, payment reminders and order confirmations outside that window need message templates approved by Meta, which this app does not send yet. Such messages are refused by Meta and the app tells you they did not go out.
 - Anything else is kept in the inbox.
 
 Replies use fixed wording; the AI never writes free text to your buyers.
@@ -101,5 +109,8 @@ If you change `prisma/schema.prisma`, also add a migration under `prisma/postgre
 ## Not built
 
 - Emails (password reset is done by the owner in Settings).
-- Two-step sign-in.
-- Inventory, costing and invoicing. This covers orders, fabric buying and production tracking.
+- A direct link to the government e-invoice system. It needs a paid GSP contract. Download the JSON, upload it on the portal, and paste back the IRN. The "test IRN" is only for practice.
+- WhatsApp message templates (see section 5), and reading an email inbox. Paste emails into Voice and email buy.
+- PF, ESI, professional tax and TDS. Enter them as deductions.
+- Credit notes, a full ledger and fixed assets. Export to Tally or give the CSV files to your accountant.
+- Shop counters, online marketplaces, CRM, letters of credit, machine sensors and digital signatures.

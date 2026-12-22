@@ -77,7 +77,7 @@ export default async function Floor() {
                     <div className="mt-2 space-y-2.5">
                       {inCol.map((l) => (
                         <article key={l.id} className="rounded-xl border border-line bg-surface p-3">
-                          <p className="num text-sm font-semibold">{l.number}</p>
+                          <p className="flex items-center justify-between gap-2"><Link href={`/app/lots/${l.id}`} className="num text-sm font-semibold hover:underline">{l.number}</Link>{l.onHold && <span className="pill normal-case bg-danger-bg text-danger">On hold</span>}</p>
                           <Link href={`/app/orders/${l.saleOrder.id}`} className="mt-0.5 block truncate text-sm hover:underline">
                             {l.saleOrder.styleName}
                           </Link>
@@ -96,7 +96,7 @@ export default async function Floor() {
                           </p>
 
                           {col.key === "packed" ? (
-                            approver && (
+                            approver && !l.onHold && (
                               <form action={dispatchLot.bind(null, l.id)} className="mt-3">
                                 <Submit className="btn w-full" pending="Saving…">Mark dispatched</Submit>
                               </form>

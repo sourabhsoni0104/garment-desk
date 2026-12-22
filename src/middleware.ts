@@ -42,7 +42,7 @@ export function middleware(req: NextRequest) {
   requestHeaders.set("Content-Security-Policy", csp);
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   res.headers.set("Content-Security-Policy", csp);
-  if (isApp || pathname.startsWith("/api/export")) res.headers.set("Cache-Control", "no-store");
+  if (isApp || pathname.startsWith("/api/export") || pathname.startsWith("/v/")) res.headers.set("Cache-Control", "no-store");
   return res;
 }
 

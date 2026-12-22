@@ -4,6 +4,9 @@ import { canApprove, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, fmtMoney, fromMinor, isoDate, parseSizes, sizesToText } from "@/lib/format";
 import { Crumbs, DaysLeft, EngineBadge, FieldGroup, Notice, Panel, ProgressBar, Status, Steps } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { hasFeature } from "@/lib/features";
+import { draftMissing, setUpStyle } from "../../factory-actions";
 import { Submit } from "@/components/submit";
 import { approveOrder, createLot, deleteDraftOrder, draftPOForOrder, setOrderStatus, updateOrder } from "../../actions";
 
@@ -19,6 +22,8 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   });
   if (!o) notFound();
   const buyers = await db.buyer.findMany({ where: { factoryId: user.factoryId }, orderBy: { name: "asc" } });
+  const planning = hasFeature(user.factory, "materials");
+  const styles = planning ? await db.style.findMany({ where: { factoryId: user.factoryId }, orderBy: { name: "asc" }, select: { id: true, code: true, name: true } }) : [];
   const sizes = parseSizes(o.sizes);
   const sizeSum = sizes.reduce((a, s) => a + s.qty, 0);
   const approver = canApprove(user);
@@ -96,6 +101,15 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 <label className="label" htmlFor="styleName">Style name</label>
                 <input id="styleName" name="styleName" defaultValue={o.styleName} className="input" required />
               </div>
+              {planning && (
+                <div>
+                  <label className="label" htmlFor="styleId">Style and bill of materials</label>
+                  <select key={o.styleId} id="styleId" name="styleId" defaultValue={o.styleId ?? ""} className="input">
+                    <option value="">{o.status === "draft" ? "Set up when approved" : "None"}</option>
+                    {styles.map((s) => <option key={s.id} value={s.id}>{s.code} {s.name}</option>)}
+                  </select>
+                </div>
+              )}
               <div>
                 <label className="label" htmlFor="garmentType">Garment type</label>
                 <input id="garmentType" name="garmentType" defaultValue={o.garmentType ?? ""} className="input" placeholder="shirt, t-shirt, kurta…" />
@@ -201,6 +215,9 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 </div>
               )}
             </dl>
+            {approver && ["approved", "in_production", "dispatched"].includes(o.status) && hasFeature(user.factory, "invoicing") && (
+              <div className="border-t border-line p-4"><Link href={`/app/money?order=${o.id}`} className="btn-ghost w-full">Make a GST invoice</Link></div>
+            )}
             {approver && o.status !== "draft" && o.status !== "cancelled" && (
               <form action={setOrderStatus.bind(null, o.id, "cancelled")} className="border-t border-line p-4">
                 <button className="btn-danger w-full">Cancel order</button>
@@ -208,9 +225,9 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             )}
           </section>
 
-          <Panel title="Fabric">
+          <Panel title={planning ? "Materials ordered" : "Fabric"}>
             {o.purchaseOrders.length === 0 ? (
-              <p className="px-5 pt-4 text-sm text-muted">No fabric ordered yet.</p>
+              <p className="px-5 pt-4 text-sm text-muted">Nothing ordered yet.</p>
             ) : (
               <ul className="p-2">
                 {o.purchaseOrders.map((p) => (
@@ -218,7 +235,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                     <Link href={`/app/purchase-orders/${p.id}`} className="flex items-center justify-between gap-3 rounded-xl p-3 text-sm hover:bg-raised">
                       <span className="min-w-0">
                         <span className="num font-medium">{p.number}</span>
-                        <span className="block truncate text-xs text-muted"><span className="num">{n(p.quantity)}</span> {p.unit} · {p.millName ?? "no mill yet"}</span>
+                        <span className="block truncate text-xs text-muted"><span className="num">{n(p.quantity)}</span> {p.unit} {p.fabric} · {p.millName ?? "no mill yet"}</span>
                       </span>
                       <Status value={p.status} />
                     </Link>
@@ -226,9 +243,19 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 ))}
               </ul>
             )}
-            <form action={draftPOForOrder.bind(null, o.id)} className="p-4">
-              <Submit className="btn-ghost w-full" pending="Calculating fabric…">Draft a mill PO for this order</Submit>
-            </form>
+            {planning && ["approved", "in_production"].includes(o.status) ? (
+              <div className="space-y-2 p-4">
+                {o.styleId ? (
+                  <ActionForm action={draftMissing.bind(null, o.id)} submit="Draft POs for what is short" pending="Working it out…" className="" buttonClass="btn-ghost w-full" footer={<Link href={`/app/styles/${o.styleId}`} className="text-sm text-link hover:underline">See the bill of materials</Link>} />
+                ) : (
+                  <ActionForm action={setUpStyle.bind(null, o.id)} submit="Set up its bill of materials" className="" buttonClass="btn-ghost w-full" />
+                )}
+              </div>
+            ) : (
+              <form action={draftPOForOrder.bind(null, o.id)} className="p-4">
+                <Submit className="btn-ghost w-full" pending="Calculating fabric…">Draft a mill PO for this order</Submit>
+              </form>
+            )}
           </Panel>
 
           <Panel title="Production" action={<span className="text-xs text-muted"><span className="num">{n(packed)}</span> of <span className="num">{n(o.quantity)}</span> packed</span>}>
@@ -240,7 +267,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 {o.lots.map((l) => (
                   <li key={l.id}>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="num text-xs font-medium">{l.number}</span>
+                      <Link href={`/app/lots/${l.id}`} className="num text-xs font-medium hover:underline">{l.number}</Link>
                       <Status value={l.stage} />
                     </div>
                     <ProgressBar value={l.packed} max={l.targetQty} />

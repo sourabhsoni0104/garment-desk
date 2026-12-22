@@ -212,3 +212,19 @@ body {
     transition: none;
   }
 }
+
+/* Invoices, challans and labels print black on white whatever the screen theme is. */
+@media print {
+  :root,
+  :root[data-theme="dark"] {
+    --c-page: #fff;
+    --c-surface: #fff;
+    --c-raised: #fff;
+    --c-ink: #000;
+    --c-muted: #333;
+    --c-line: #999;
+  }
+  @page {
+    margin: 12mm;
+  }
+}

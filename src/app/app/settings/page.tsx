@@ -11,7 +11,11 @@ import { PASSWORD_MIN } from "@/lib/security";
 import { currentTheme } from "@/lib/theme";
 import { whatsappConfigured } from "@/lib/whatsapp";
 import { describeEvent } from "@/components/activity";
+import { FEATURES, hasFeature, type Feature } from "@/lib/features";
+import { ActionForm } from "@/components/action-form";
+import { Field } from "@/components/fields";
 import { PageHeader } from "@/components/ui";
+import { saveModules } from "../factory-actions";
 import { Submit } from "@/components/submit";
 import {
   addMember,
@@ -90,6 +94,7 @@ export default async function Settings() {
 
   const sections = [
     { id: "business", label: "Business" },
+    { id: "modules", label: "Modules" },
     { id: "connections", label: "Connections" },
     { id: "team", label: "Team" },
     { id: "profile", label: "Your profile" },
@@ -120,6 +125,9 @@ export default async function Settings() {
               <div className="sm:col-span-2"><label className="label" htmlFor="f-name">Business name</label><input id="f-name" name="name" defaultValue={f.name} maxLength={120} className="input" /></div>
               <div><label className="label" htmlFor="f-city">City</label><input id="f-city" name="city" defaultValue={f.city ?? ""} maxLength={80} className="input" /></div>
               <div><label className="label" htmlFor="f-gst">GSTIN</label><input id="f-gst" name="gstin" defaultValue={f.gstin ?? ""} maxLength={15} className="input num" /></div>
+              <Field label="Address" name="address" defaultValue={f.address ?? ""} maxLength={300} hint="Printed on invoices and challans." />
+              <Field label="PIN code" name="pincode" defaultValue={f.pincode ?? ""} maxLength={6} inputMode="numeric" className="num" />
+              <Field label="Bank details for invoices" name="bankDetails" defaultValue={f.bankDetails ?? ""} maxLength={300} wide placeholder="Account name, number, IFSC" />
               <div>
                 <label className="label" htmlFor="f-waste">Fabric wastage, %</label>
                 <input id="f-waste" name="wastagePct" type="number" min={0} max={50} step="0.5" defaultValue={f.wastagePct} className="input num" />
@@ -134,6 +142,25 @@ export default async function Settings() {
             </fieldset>
             {!approver && <p className="mt-3 text-xs text-muted">Only owners and managers can change these.</p>}
           </form>
+        </Block>
+
+        <Block id="modules" title="Modules" hint="Switch off what you do not use. Its records are kept and come back when you switch it on.">
+          <ActionForm action={saveModules} submit="Save modules" keep className="grid gap-4 sm:grid-cols-2">
+            <fieldset disabled={!approver} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+              {(Object.keys(FEATURES) as Feature[]).map((k) => (
+                <label key={k} className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
+                  <input type="checkbox" name={`on_${k}`} value="1" defaultChecked={hasFeature(f, k)} className="mt-0.5 h-4 w-4 accent-[var(--c-brand)]" />
+                  <span><span className="font-medium">{FEATURES[k].label}</span><span className="block text-xs text-muted">{FEATURES[k].hint}</span></span>
+                </label>
+              ))}
+              <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
+                <input type="checkbox" name="autoBuy" value="1" defaultChecked={f.autoBuy} className="mt-0.5 h-4 w-4 accent-[var(--c-brand)]" />
+                <span><span className="font-medium">Draft material POs when an order is approved</span><span className="block text-xs text-muted">Fabric, thread and trims that stock does not cover. They still wait for approval.</span></span>
+              </label>
+              <Field label="Bill rate may exceed the PO by, %" name="rateTolerancePct" type="number" defaultValue={f.rateTolerancePct} />
+              <Field label="Hold a lot when rejected pieces exceed, %" name="qcMaxRejectPct" type="number" defaultValue={f.qcMaxRejectPct} />
+            </fieldset>
+          </ActionForm>
         </Block>
 
         <Block id="connections" title="Connections" hint="Keys are stored on the server, never in the browser. They are set where the app is hosted.">

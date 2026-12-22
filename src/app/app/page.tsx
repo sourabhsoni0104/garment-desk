@@ -1,8 +1,13 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { canApprove, requireUser } from "@/lib/auth";
+import { hasFeature } from "@/lib/features";
+import { indiaDay } from "@/lib/gst";
+import { isOverdue, lateOrders, lowStock, netCash, openBills, openInvoices, salesByDay } from "@/lib/insights";
+import { AskBox } from "./ask/ask-box";
+import { DayBars } from "./day-bars";
 import { describeEvent } from "@/components/activity";
 import { db } from "@/lib/db";
-import { daysUntil, fmtDate, timeAgo } from "@/lib/format";
+import { daysUntil, fmtDate, fmtMoney, timeAgo } from "@/lib/format";
 import { PageHeader, ProgressBar, Stat, StatBar, Status } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
@@ -35,6 +40,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.buyer.count({ where: { factoryId: f } }),
     db.mill.count({ where: { factoryId: f } }),
   ]);
+  const boss = canApprove(user);
+  const money = boss && hasFeature(user.factory, "invoicing");
+  const draftOrders = await db.saleOrder.count({ where: { factoryId: f, status: "draft" } });
+  const [late, low, due, bills, cash, sales, atGate, present, workers, suggestions] = await Promise.all([
+    lateOrders(f), hasFeature(user.factory, "materials") ? lowStock(f) : [], money ? openInvoices(f) : [], money ? openBills(f) : [], money ? netCash(f) : 0, money ? salesByDay(f, 30) : [],
+    db.purchaseOrder.count({ where: { factoryId: f, status: { in: ["sent", "part_received"] } } }),
+    db.attendance.count({ where: { factoryId: f, day: indiaDay(), status: { in: ["present", "half"] } } }),
+    db.worker.count({ where: { factoryId: f, active: true } }),
+    db.proposal.count({ where: { factoryId: f, status: "open" } }),
+  ]);
+  const owed = (r: { balance: number }[]) => r.reduce((a, x) => a + x.balance, 0);
   const wip = lots.reduce((a, l) => a + (l.targetQty - l.packed), 0);
   const target = lots.reduce((a, l) => a + l.targetQty, 0);
   const sum = (k: "cut" | "stitched" | "finished" | "packed") => lots.reduce((a, l) => a + l[k], 0);
@@ -62,11 +78,38 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       )}
 
       <StatBar>
-        <Stat label="Drafts awaiting approval" value={drafts.length + draftPOs} hint={`${drafts.length} sale · ${draftPOs} mill PO`} />
+        <Stat label="Drafts awaiting approval" value={draftOrders + draftPOs} hint={`${draftOrders} sale · ${draftPOs} mill PO`} />
         <Stat label="Active orders" value={active} />
         <Stat label="Open lots" value={lots.length} />
         <Stat label="Pieces in progress" value={n(wip)} />
       </StatBar>
+
+      {money && (
+        <div className="mt-4">
+          <StatBar>
+            <Stat label="Customers owe you" value={fmtMoney(owed(due))} hint={`${due.filter((i) => isOverdue(i.dueDate)).length} overdue`} />
+            <Stat label="You owe suppliers" value={fmtMoney(owed(bills))} hint={`${bills.length} ${bills.length === 1 ? "bill" : "bills"}`} />
+            <Stat label="Net cash recorded here" value={fmtMoney(cash)} />
+            <Stat label="Sales today, before GST" value={fmtMoney(sales.at(-1)?.minor ?? 0)} />
+          </StatBar>
+        </div>
+      )}
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <AskBox compact />
+        <ul className="panel h-fit divide-y divide-line text-sm">
+          {[
+            { href: "/app/risk", label: "Orders late or at risk", v: late.length, bad: late.length > 0, show: true },
+            { href: "/app/stock", label: "Items low in stock", v: low.length, bad: low.length > 0, show: hasFeature(user.factory, "materials") },
+            { href: "/app/gate", label: "Deliveries expected", v: atGate, bad: false, show: hasFeature(user.factory, "goodsIn") },
+            { href: "/app/workers", label: "Workers here today", v: `${present} of ${workers}`, bad: false, show: hasFeature(user.factory, "people") },
+            { href: "/app/agents", label: "Agent suggestions", v: suggestions, bad: false, show: boss && hasFeature(user.factory, "agents") },
+          ].filter((r) => r.show).map((r) => (
+            <li key={r.href}><Link href={r.href} className="flex justify-between gap-3 px-5 py-2.5 hover:bg-raised"><span>{r.label}</span><span className={`num font-medium ${r.bad ? "text-danger" : ""}`}>{r.v}</span></Link></li>
+          ))}
+        </ul>
+      </div>
+      {money && sales.some((d) => d.minor) && <section className="card mt-6"><h2 className="mb-4 text-base font-semibold">Sales by day, before GST</h2><DayBars days={sales} /></section>}
 
       <section className="card mt-6">
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -94,7 +137,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <section className="panel">
           <div className="flex items-center justify-between gap-3 border-b border-line p-5">
             <h2 className="text-base font-semibold">Waiting for your approval</h2>
-            <Link href="/app/orders?status=draft" className="text-sm font-medium text-link hover:underline">All drafts</Link>
+            <Link href={boss ? "/app/approvals" : "/app/orders?status=draft"} className="text-sm font-medium text-link hover:underline">All approvals</Link>
           </div>
           {drafts.length === 0 ? (
             <p className="p-5 text-sm text-muted">Nothing waiting. New WhatsApp orders will appear here as drafts.</p>

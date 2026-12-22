@@ -65,6 +65,7 @@ export const STATUS_STYLE: Record<string, string> = {
   sent: "bg-info-bg text-info",
   in_production: "bg-plum-bg text-plum",
   received: "bg-ok-bg text-ok",
+  part_received: "bg-aqua-bg text-aqua",
   dispatched: "bg-ok-bg text-ok",
   cancelled: "bg-raised text-muted",
   cutting: "bg-rust-bg text-rust",

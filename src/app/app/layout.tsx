@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Mic, Moon, Plus, Search, Sun } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { canApprove, requireUser } from "@/lib/auth";
+import { featuresOff } from "@/lib/features";
 import { BRAND } from "@/lib/format";
 import { encryptionReady } from "@/lib/crypto";
 import { aiEnabled } from "@/lib/loom";
@@ -44,8 +45,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const theme = await currentTheme();
   const ai = aiEnabled();
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="border-b border-line bg-rail lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
+    <div className="min-h-screen print:block lg:grid lg:grid-cols-[248px_1fr]">
+      <aside className="border-b print:hidden border-line bg-rail lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between gap-3 px-4 py-4 lg:px-6 lg:pb-2 lg:pt-6">
           <Link href="/app" className="flex min-w-0 items-center gap-3">
             <LogoMark className="h-8 w-8 shrink-0" />
@@ -60,7 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
 
         <div className="lg:flex-1 lg:overflow-y-auto">
-          <NavLinks />
+          <NavLinks off={featuresOff(user.factory)} approver={canApprove(user)} />
         </div>
 
         <div className="hidden border-t border-line p-3 lg:block">
@@ -85,7 +86,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-8 lg:h-16 lg:py-0">
+        <header className="print:hidden sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface px-4 py-3 sm:px-8 lg:h-16 lg:py-0">
           <form action="/app/orders" className="relative min-w-0 flex-1 lg:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" strokeWidth={1.75} aria-hidden="true" />
             <input name="q" type="search" aria-label="Search orders" placeholder="Search orders by number, style or buyer" className="input bg-page pl-9" />
@@ -93,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <Link href="/app/voice" className="btn-ghost hidden sm:inline-flex">
               <Mic className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              Voice order
+              Voice buy
             </Link>
             <Link href="/app/orders/new" className="btn">
               <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />

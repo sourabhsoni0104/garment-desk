@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as loom from "@/lib/loom";
 import { __strictSchemaForTests as strictSchema, InboundIntent, MillPODraft, RiskReview, SaleOrderDraft } from "@/lib/loom";
 
 /** Groq strict mode: every object lists all properties as required, additionalProperties false, no anyOf/$schema/bounds. */
@@ -18,7 +19,7 @@ function check(node: unknown, path = "$"): string[] {
 }
 
 describe("Groq strict JSON schemas", () => {
-  for (const [name, s] of Object.entries({ SaleOrderDraft, MillPODraft, InboundIntent, RiskReview })) {
+  for (const [name, s] of Object.entries({ SaleOrderDraft, MillPODraft, InboundIntent, RiskReview, BuyNote: loom.BuyNote, BillScan: loom.BillScan, WorkerIntent: loom.WorkerIntent, MillIntent: loom.MillIntent, QuestionKind: loom.QuestionKind })) {
     it(`${name} is strict-mode compatible`, () => {
       const js = strictSchema(s);
       expect(check(js)).toEqual([]);

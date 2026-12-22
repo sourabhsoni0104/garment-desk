@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { canApprove, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader, Panel } from "@/components/ui";
+import { Field } from "@/components/fields";
 import { Submit } from "@/components/submit";
 import { deleteBuyer, saveBuyer } from "../actions";
 
@@ -53,6 +54,9 @@ export default async function Buyers() {
                         <div><label className="label" htmlFor={`p-${b.id}`}>WhatsApp number</label><input id={`p-${b.id}`} name="phone" defaultValue={b.phone ?? ""} className="input num" /></div>
                         <div><label className="label" htmlFor={`e-${b.id}`}>Email</label><input id={`e-${b.id}`} name="email" type="email" defaultValue={b.email ?? ""} className="input" /></div>
                         <div><label className="label" htmlFor={`g-${b.id}`}>GSTIN</label><input id={`g-${b.id}`} name="gstin" defaultValue={b.gstin ?? ""} className="input num" /></div>
+                        <Field label="Billing address" name="address" defaultValue={b.address ?? ""} />
+                        <Field label="PIN code" name="pincode" defaultValue={b.pincode ?? ""} maxLength={6} inputMode="numeric" />
+                        <Field label="Days to pay" name="creditDays" type="number" defaultValue={b.creditDays} />
                         <div className="sm:col-span-2"><label className="label" htmlFor={`o-${b.id}`}>Notes</label><textarea id={`o-${b.id}`} name="notes" defaultValue={b.notes ?? ""} className="input" rows={2} /></div>
                         <div className="sm:col-span-2"><Submit pending="Saving…">Save changes</Submit></div>
                       </form>
@@ -76,6 +80,9 @@ export default async function Buyers() {
             <div><label className="label" htmlFor="new-phone">WhatsApp number</label><input id="new-phone" name="phone" className="input num" placeholder="98765 43210" /></div>
             <div><label className="label" htmlFor="new-email">Email</label><input id="new-email" name="email" type="email" className="input" /></div>
             <div><label className="label" htmlFor="new-gstin">GSTIN</label><input id="new-gstin" name="gstin" className="input num" /></div>
+            <Field label="Billing address" name="address" />
+            <Field label="PIN code" name="pincode" maxLength={6} inputMode="numeric" />
+            <Field label="Days to pay" name="creditDays" type="number" defaultValue={30} />
             <div><label className="label" htmlFor="new-notes">Notes</label><textarea id="new-notes" name="notes" rows={2} className="input" placeholder="Payment terms, label instructions…" /></div>
           </div>
           <div className="border-t border-line p-4"><Submit className="btn w-full" pending="Saving…">Add buyer</Submit></div>
