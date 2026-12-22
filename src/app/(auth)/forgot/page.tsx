@@ -10,15 +10,15 @@ export default async function ForgotPage() {
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <>
-      <h1 className="text-2xl font-semibold">Forgot your password?</h1>
+      <h1 className="text-[34px] font-semibold leading-tight">Forgot your password?</h1>
       {emailConfigured() ? (
         <>
-          <p className="mb-6 mt-1 text-sm text-muted">Enter your sign-in email and we’ll send a link to choose a new password.</p>
+          <p className="mb-8 mt-2 text-[15px] text-muted">Enter your sign-in email and we’ll send a link to choose a new password.</p>
           <ForgotForm siteKey={turnstileSiteKey()} nonce={nonce} />
         </>
       ) : (
         <>
-          <p className="mb-6 mt-1 text-sm text-muted">This workspace doesn’t send emails yet. Ask the owner to reset your password in Settings → Team.</p>
+          <p className="mb-8 mt-2 text-[15px] text-muted">This workspace doesn’t send emails yet. Ask the owner to reset your password in Settings → Team.</p>
           <Link className="btn-ghost w-full" href="/login">Back to sign in</Link>
         </>
       )}

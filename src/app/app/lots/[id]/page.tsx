@@ -13,6 +13,8 @@ import { Crumbs, Notice, PageHeader, Panel, ProgressBar } from "@/components/ui"
 import { countForWorker, setLotPlant } from "../../factory-actions";
 import { STAGE_OPTIONS } from "../../stock/options";
 
+const STAGE_TONE = { cutting: "bg-stage-1", stitching: "bg-stage-2", finishing: "bg-stage-3", packing: "bg-stage-4" };
+
 export const metadata = { title: "Lot" };
 
 /** Everything known about one lot: progress, the exact material batches in it, checks and who worked on it. */
@@ -47,7 +49,7 @@ export default async function LotPage({ params }: { params: Promise<{ id: string
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] print:block">
         <div className="space-y-6 print:hidden">
           <Panel title="Progress">
-            <div className="space-y-3 p-5">{STAGES.map((s) => <div key={s} className="grid grid-cols-[90px_1fr_110px] items-center gap-3 text-sm"><span>{words(s)}</span><ProgressBar value={done[s]} max={lot.targetQty} /><span className="num text-right text-xs text-muted">{qty(done[s])} / {qty(lot.targetQty)}</span></div>)}</div>
+            <div className="space-y-3 p-5">{STAGES.map((s) => <div key={s} className="grid grid-cols-[90px_1fr_110px] items-center gap-3 text-sm"><span>{words(s)}</span><ProgressBar value={done[s]} max={lot.targetQty} tone={STAGE_TONE[s]} /><span className="num text-right text-xs text-muted">{qty(done[s])} / {qty(lot.targetQty)}</span></div>)}</div>
           </Panel>
           <Panel title="Material used"><Table head={["Material", "Batch", "Quantity"]} right={[2]} empty="Nothing issued to this lot yet. Issue material from Stock." rows={[...used.values()].filter((u) => u.qty > 0).map((u) => [u.name, u.batch ? <Link key="b" className="num hover:underline" href={`/app/trace?q=${encodeURIComponent(u.batch)}`}>{u.batch}</Link> : "None", `${qty(u.qty)} ${u.unit}`])} /></Panel>
           <Panel title="Quality checks"><Table head={["Stage", "Checked", "Rejected", "Result", "By", "When"]} right={[1, 2]} empty="No checks yet." rows={lot.qcChecks.map((c) => [words(c.stage), qty(c.checked), qty(c.rejected), <Pill key="r" tone={c.result === "pass" ? "ok" : "danger"}>{words(c.result)}</Pill>, c.byName, timeAgo(c.createdAt)])} /></Panel>

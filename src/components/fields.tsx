@@ -39,10 +39,10 @@ export function Pick({ label, name, options, empty, hint, wide, ...rest }: Commo
 export function Table({ head, rows, right = [], empty }: { head: string[]; rows: React.ReactNode[][]; right?: number[]; empty: string }) {
   if (!rows.length) return <p className="p-5 text-sm text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto px-2 pb-2">
-      <table className="w-full">
-        <thead><tr>{head.map((h, i) => <th key={i} scope="col" className={`th whitespace-nowrap ${right.includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={`td align-top ${right.includes(j) ? "num whitespace-nowrap text-right" : ""}`}>{c}</td>)}</tr>)}</tbody>
+    <div className="overflow-x-auto ">
+      <table className="w-full [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_tr:first-child>.td]:border-t-0">
+        <thead className="border-b border-line bg-raised/50"><tr>{head.map((h, i) => <th key={i} scope="col" className={`th whitespace-nowrap ${right.includes(i) ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={`td align-top ${typeof c === "string" && c.length <= 11 ? "whitespace-nowrap" : ""} ${right.includes(j) ? "num whitespace-nowrap text-right" : ""}`}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -52,7 +52,7 @@ export function Tabs({ base, tabs, current }: { base: string; tabs: Option[]; cu
   return (
     <nav aria-label="Sections" className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line print:hidden">
       {tabs.map((t) => (
-        <Link key={t.value} href={`${base}?tab=${t.value}`} aria-current={t.value === current ? "page" : undefined} className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium ${t.value === current ? "border-brand text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>{t.label}</Link>
+        <Link key={t.value} href={`${base}?tab=${t.value}`} aria-current={t.value === current ? "page" : undefined} className={`-mb-px shrink-0 border-b-2 px-3 py-3 text-sm font-medium ${t.value === current ? "border-brand text-ink" : "border-transparent text-muted hover:border-line hover:text-ink"}`}>{t.label}</Link>
       ))}
     </nav>
   );

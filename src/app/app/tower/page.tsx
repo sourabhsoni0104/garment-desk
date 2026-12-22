@@ -8,6 +8,8 @@ import { STAGES } from "@/lib/production";
 import { Pill, qty, Table, words } from "@/components/fields";
 import { PageHeader, Panel, Stat, StatBar } from "@/components/ui";
 
+const STAGE_TONE = { cutting: "bg-stage-1", stitching: "bg-stage-2", finishing: "bg-stage-3", packing: "bg-stage-4" };
+
 export const metadata = { title: "Control tower" };
 
 export default async function Tower() {
@@ -46,7 +48,7 @@ export default async function Tower() {
             {STAGES.map((s) => (
               <li key={s} className="text-sm">
                 <div className="mb-1 flex justify-between"><span>{words(s)}</span><span className="num"><b className="font-medium">{qty(waiting[s])}</b> <span className="text-muted">waiting, {qty(out(s))} done today</span></span></div>
-                <div className="h-3 rounded bg-raised"><div className="h-3 rounded bg-progress" style={{ width: `${(waiting[s] / most) * 100}%` }} /></div>
+                <div className="h-3.5 overflow-hidden rounded-full bg-raised"><div className={`h-full rounded-r-[4px] ${STAGE_TONE[s]}`} style={{ width: `${(waiting[s] / most) * 100}%` }} /></div>
               </li>
             ))}
           </ul>

@@ -1,103 +1,142 @@
 @import "tailwindcss";
 
 /*
- * Two looks, one set of names.
- *   Light, "Pattern room": cool paper, white panels, hairline borders, one deep teal-green.
- *   Dark, "Night shift":  graphite panels, one amber signal colour.
- * Screens only use the names below (bg-surface, text-muted, border-line, bg-brand ...),
- * so every screen follows the theme chosen in the sidebar. <html data-theme> is set from a cookie.
+ * The look: indigo selvedge denim.
+ *   A deep indigo rail edged with the white-and-red selvedge thread, and clean cloth-white work surfaces.
+ *   The four production stages are one indigo getting darker, the way cloth does with every dip in the vat.
+ * Screens only use the names below (bg-surface, text-muted, border-line, bg-brand ...), so every screen
+ * follows the theme chosen in the sidebar. <html data-theme> is set from a cookie.
  */
 :root {
-  --c-page: #f4f5f7;
+  --c-page: #f6f6f5;
   --c-surface: #ffffff;
-  --c-raised: #f0f1f4;
-  --c-rail: #ffffff;
-  --c-line: #dfe2e8;
-  --c-ink: #14171f;
-  --c-muted: #5a6172;
+  --c-raised: #f1f1f2;
+  --c-line: #e4e4e8;
+  --c-ink: #14152b;
+  --c-muted: #5f6178;
 
-  --c-brand: #0b6e5e;
-  --c-brand-strong: #095748;
+  --c-brand: #2b3aa0;
+  --c-brand-strong: #202c80;
   --c-on-brand: #ffffff;
-  --c-brand-tint: #e3f2ee;
-  --c-link: #0b6e5e;
-  --c-progress: #0b6e5e;
+  --c-brand-tint: #eceefa;
+  --c-link: #2b3aa0;
+  --c-progress: #2b3aa0;
 
-  --c-nav-active-bg: #e3f2ee;
-  --c-nav-active-ink: #0b6e5e;
-  --nav-active-bar: 0px;
+  --c-stage-1: #a8b3ea;
+  --c-stage-2: #7384da;
+  --c-stage-3: #4555bd;
+  --c-stage-4: #222c78;
+  --c-on-stage-1: #14152b;
+  --c-on-stage-2: #0b0d24;
+  --c-on-stage-3: #ffffff;
+  --c-on-stage-4: #ffffff;
 
-  --c-danger: #b3261e;
-  --c-danger-bg: #fde8e6;
-  --c-warn: #8f5500;
-  --c-warn-bg: #fff3d6;
-  --c-ok: #1b7a43;
-  --c-ok-bg: #e2f4e9;
-  --c-info: #1d5fa8;
-  --c-info-bg: #e4eefa;
-  --c-plum: #6b3fa0;
-  --c-plum-bg: #efe8fa;
-  --c-rust: #a3470a;
-  --c-rust-bg: #fdebdd;
-  --c-aqua: #0f6f68;
-  --c-aqua-bg: #ddf3f0;
+  --c-danger: #b42318;
+  --c-danger-bg: #fdecea;
+  --c-warn: #8a5300;
+  --c-warn-bg: #fdf1d8;
+  --c-ok: #14724a;
+  --c-ok-bg: #e3f4eb;
+  --c-info: #1f5d9e;
+  --c-info-bg: #e6f0fa;
+  --c-plum: #6a3f99;
+  --c-plum-bg: #f1eaf9;
+  --c-rust: #9c4310;
+  --c-rust-bg: #fbece2;
+  --c-aqua: #0e6a67;
+  --c-aqua-bg: #def2f0;
 
-  --f-sans: var(--font-plex);
-  --f-display: var(--font-plex);
-  --f-num: var(--font-plex-mono);
-  --r-control: 6px;
-  --r-panel: 10px;
+  --denim: #171c4c;
+  --shadow-panel: 0 1px 2px rgb(20 21 43 / 0.04), 0 8px 24px -16px rgb(20 21 43 / 0.12);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%235f6178' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --c-page: #0f1216;
-  --c-surface: #171b21;
-  --c-raised: #1e232b;
-  --c-rail: #0b0e12;
-  --c-line: #2a313b;
-  --c-ink: #e8ecf1;
-  --c-muted: #98a2b3;
+  --c-page: #0c0e1d;
+  --c-surface: #14172b;
+  --c-raised: #1d2139;
+  --c-line: #2a2f4c;
+  --c-ink: #eef0fb;
+  --c-muted: #a0a5c4;
 
-  --c-brand: #ffb224;
-  --c-brand-strong: #ffc552;
-  --c-on-brand: #1a1200;
-  --c-brand-tint: #2a2313;
-  --c-link: #ffb224;
-  --c-progress: #3dd68c;
+  --c-brand: #a3b0ff;
+  --c-brand-strong: #bcc6ff;
+  --c-on-brand: #10143a;
+  --c-brand-tint: #20264a;
+  --c-link: #b0bbff;
+  --c-progress: #93a2ff;
 
-  --c-nav-active-bg: #1e232b;
-  --c-nav-active-ink: #e8ecf1;
-  --nav-active-bar: 2px;
+  --c-stage-1: #3f4a8c;
+  --c-stage-2: #6070c9;
+  --c-stage-3: #8f9ef2;
+  --c-stage-4: #cbd3ff;
+  --c-on-stage-1: #ffffff;
+  --c-on-stage-2: #ffffff;
+  --c-on-stage-3: #0b0d24;
+  --c-on-stage-4: #0b0d24;
 
-  --c-danger: #ff6b5e;
-  --c-danger-bg: #33191a;
-  --c-warn: #ffb224;
-  --c-warn-bg: #2a2313;
-  --c-ok: #3dd68c;
-  --c-ok-bg: #12291e;
-  --c-info: #6cb6ff;
-  --c-info-bg: #14243a;
-  --c-plum: #b79cff;
-  --c-plum-bg: #231c38;
-  --c-rust: #ffa05c;
-  --c-rust-bg: #2e1d12;
-  --c-aqua: #4fd1c5;
-  --c-aqua-bg: #10292a;
+  --c-danger: #ff8b80;
+  --c-danger-bg: #3a1c24;
+  --c-warn: #f2bd62;
+  --c-warn-bg: #332818;
+  --c-ok: #62d29b;
+  --c-ok-bg: #14302a;
+  --c-info: #84bff7;
+  --c-info-bg: #162a45;
+  --c-plum: #c6a8f5;
+  --c-plum-bg: #2b2246;
+  --c-rust: #f7ab7d;
+  --c-rust-bg: #35221f;
+  --c-aqua: #6fd3cc;
+  --c-aqua-bg: #143032;
 
-  --f-sans: var(--font-inter);
-  --f-display: var(--font-grotesk);
-  --f-num: var(--font-inter);
-  --r-control: 8px;
-  --r-panel: 8px;
+  --denim: #10143a;
+  --shadow-panel: none;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a0a5c4' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   color-scheme: dark;
+}
+
+/* Anything placed on denim (the rail, the dashboard banner) uses the same names with light-on-indigo values. */
+.denim {
+  --c-surface: rgb(255 255 255 / 0.09);
+  --c-raised: rgb(255 255 255 / 0.1);
+  --c-line: rgb(255 255 255 / 0.15);
+  --c-ink: #ffffff;
+  --c-muted: #b9c0e8;
+  --c-brand: #ffffff;
+  --c-brand-strong: #dfe3fb;
+  --c-on-brand: #1d2561;
+  --c-link: #ffffff;
+  --c-danger: #ffb3a8;
+  --c-ok: #7fe3b4;
+  --c-warn: #f7c56b;
+  --c-brand-tint: rgb(255 255 255 / 0.14);
+  --shadow-panel: none;
+  color: var(--c-ink);
+  color-scheme: dark;
+  background-color: var(--denim);
+  /* Twill: the fine diagonal line of denim. */
+  background-image: repeating-linear-gradient(118deg, rgb(255 255 255 / 0.045) 0 1px, transparent 1px 4px);
+}
+/* The self-finished edge of the cloth: white, with one red thread running through it. */
+.selvedge::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 5px;
+  background:
+    repeating-linear-gradient(180deg, #d8382f 0 9px, transparent 9px 12px) center / 1.5px 100% no-repeat,
+    #eceae4;
+}
+:root[data-theme="dark"] .selvedge::after {
+  opacity: 0.6;
 }
 
 @theme inline {
   --color-page: var(--c-page);
   --color-surface: var(--c-surface);
   --color-raised: var(--c-raised);
-  --color-rail: var(--c-rail);
   --color-line: var(--c-line);
   --color-ink: var(--c-ink);
   --color-muted: var(--c-muted);
@@ -121,95 +160,248 @@
   --color-rust-bg: var(--c-rust-bg);
   --color-aqua: var(--c-aqua);
   --color-aqua-bg: var(--c-aqua-bg);
-  --font-sans: var(--f-sans), "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: var(--f-display), "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--f-num), ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --radius-lg: 4px;
-  --radius-xl: var(--r-control);
-  --radius-2xl: var(--r-panel);
+  --color-stage-1: var(--c-stage-1);
+  --color-stage-2: var(--c-stage-2);
+  --color-stage-3: var(--c-stage-3);
+  --color-stage-4: var(--c-stage-4);
+  --color-on-stage-1: var(--c-on-stage-1);
+  --color-on-stage-2: var(--c-on-stage-2);
+  --color-on-stage-3: var(--c-on-stage-3);
+  --color-on-stage-4: var(--c-on-stage-4);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --radius-lg: 6px;
+  --radius-xl: 10px;
+  --radius-2xl: 16px;
 }
 
 body {
   background: var(--c-page);
   color: var(--c-ink);
   font-size: 14px;
+  line-height: 1.5;
 }
 
 @layer base {
   h1,
-  h2 {
-    font-family: var(--font-display);
-    letter-spacing: -0.01em;
+  h2,
+  h3 {
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: -0.032em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--c-brand) 22%, transparent);
   }
   :focus-visible {
     outline: 2px solid var(--c-link);
     outline-offset: 2px;
   }
   a,
-  button {
-    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  button,
+  summary,
+  input,
+  select,
+  textarea {
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  button,
+  summary {
+    cursor: pointer;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--c-muted) 35%, transparent) transparent;
+  }
+  input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    accent-color: var(--c-brand);
   }
 }
 
 @layer components {
-  /* Figures: order numbers, quantities, dates, money. Monospaced in light, tabular in dark. */
+  /* Figures line up in columns: order numbers, quantities, dates, money. */
   .num {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
+  .btn,
+  .btn-ghost,
+  .btn-danger,
+  .btn-sm {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium disabled:cursor-not-allowed disabled:opacity-55;
+  }
   .btn {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60;
+    @apply min-h-10 rounded-xl bg-brand px-4 text-sm text-on-brand hover:bg-brand-deep;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.16),
+      0 1px 2px rgb(20 21 43 / 0.2);
   }
   .btn-ghost {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-60;
+    @apply min-h-10 rounded-xl border border-line bg-surface px-4 text-sm text-ink hover:border-muted/50 hover:bg-raised;
   }
   .btn-danger {
-    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-danger/40 bg-surface px-4 text-sm font-medium text-danger hover:bg-danger-bg;
+    @apply min-h-10 rounded-xl border border-danger/30 bg-surface px-4 text-sm text-danger hover:bg-danger-bg;
   }
   .btn-sm {
-    @apply inline-flex min-h-8 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink hover:bg-raised;
+    @apply min-h-8 rounded-[8px] border border-line bg-surface px-3 text-[13px] text-ink hover:border-muted/50 hover:bg-raised;
+  }
+  .btn:active,
+  .btn-ghost:active,
+  .btn-danger:active,
+  .btn-sm:active {
+    transform: translateY(0.5px);
+  }
+
+  .panel,
+  .card {
+    @apply rounded-2xl border border-line bg-surface;
+    box-shadow: var(--shadow-panel);
   }
   .card {
-    @apply rounded-2xl border border-line bg-surface p-5;
+    @apply p-5;
   }
-  .panel {
-    @apply rounded-2xl border border-line bg-surface;
-  }
+
   .input {
-    @apply w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-brand focus:ring-1 focus:ring-brand;
+    @apply min-h-10 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink outline-none placeholder:text-muted/80 hover:border-muted/50;
+  }
+  .input:focus {
+    border-color: var(--c-brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 16%, transparent);
+  }
+  select.input {
+    appearance: none;
+    padding-right: 34px;
+    background-image: var(--chevron);
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    text-overflow: ellipsis;
+  }
+  select.input option {
+    color: #14152b;
+    background: #ffffff;
+  }
+  :root[data-theme="dark"] select.input option {
+    color: #eef0fb;
+    background: #14172b;
+  }
+  input[type="file"].input {
+    @apply py-1.5 pl-1.5 text-muted;
+  }
+  input[type="file"].input::file-selector-button {
+    @apply mr-3 cursor-pointer rounded-[7px] border-0 bg-raised px-3 py-1.5 text-[13px] font-medium text-ink;
   }
   .label {
-    @apply mb-1 block text-xs font-medium text-muted;
+    @apply mb-1.5 block text-[13px] font-medium text-ink;
+  }
+
+  /* A checkbox drawn as a switch: same control, same form value. */
+  input[type="checkbox"].switch {
+    appearance: none;
+    width: 36px;
+    height: 21px;
+    border-radius: 99px;
+    cursor: pointer;
+    background: radial-gradient(circle, #ffffff 7.5px, transparent 8px) -7.5px 50% / 36px 21px no-repeat color-mix(in srgb, var(--c-muted) 45%, transparent);
+    transition: background-position 160ms ease, background-color 160ms ease;
+  }
+  input[type="checkbox"].switch:checked {
+    background-position: 7.5px 50%;
+    background-color: #3a4bbd;
+  }
+
+  /* A form message that is still empty takes no room beside its button. */
+  span[role="status"]:empty {
+    margin-inline-start: -0.75rem;
+  }
+  /* Laptop widths: closer columns, so wide tables fit without scrolling. */
+  @media (min-width: 1024px) and (max-width: 1439px) {
+    tr > .th:not(:first-child),
+    tr > .td:not(:first-child) {
+      padding-left: 7px;
+    }
+    tr > .th:not(:last-child),
+    tr > .td:not(:last-child) {
+      padding-right: 7px;
+    }
+  }
+  /* Rows you type into: line the words up with the boxes. */
+  tr:has(.input) > .td {
+    vertical-align: middle;
+  }
+  .td .num {
+    white-space: nowrap;
   }
   .th {
-    @apply px-3 py-2 text-left text-xs font-medium text-muted;
+    @apply px-3 py-2.5 text-left text-xs font-medium text-muted;
   }
   .td {
-    @apply border-t border-line px-3 py-2.5 text-[13px];
+    @apply border-t border-line px-3 py-3 text-[13.5px];
     font-variant-numeric: tabular-nums;
   }
+  tbody tr:hover > .td {
+    background: color-mix(in srgb, var(--c-raised) 55%, transparent);
+  }
+
   .pill {
-    @apply inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-medium capitalize;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium capitalize;
+  }
+  .pill::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
   }
 
   .nav-link {
-    @apply flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-muted hover:bg-raised hover:text-ink;
+    @apply flex shrink-0 items-center gap-3 rounded-[9px] px-3 py-[7px] text-[13.5px] font-medium text-muted hover:bg-raised hover:text-ink;
   }
   .nav-link[aria-current="page"] {
-    background: var(--c-nav-active-bg);
-    color: var(--c-nav-active-ink);
-    box-shadow: inset var(--nav-active-bar) 0 0 var(--c-brand);
+    @apply bg-brand-mist text-ink;
   }
   .nav-heading {
-    @apply mb-1 mt-5 px-3 text-xs font-semibold text-muted;
+    @apply mb-1 mt-5 px-3 text-xs font-medium text-muted;
+    opacity: 0.72;
+  }
+}
+
+/* A dialog that rises from the bottom of a phone. */
+.sheet {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 86dvh;
+  border-radius: 20px 20px 0 0;
+}
+.sheet::backdrop {
+  background: rgb(10 12 30 / 0.55);
+}
+.sheet[open] {
+  animation: rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  a,
-  button {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -223,6 +415,7 @@ body {
     --c-ink: #000;
     --c-muted: #333;
     --c-line: #999;
+    --shadow-panel: none;
   }
   @page {
     margin: 12mm;

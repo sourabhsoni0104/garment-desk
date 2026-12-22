@@ -12,13 +12,13 @@ export function AskBox({ compact = false }: { compact?: boolean }) {
   const [q, setQ] = useState("");
   return (
     <section className="panel">
-      <form action={run} className="flex gap-2 p-4">
+      <form action={run} className="flex gap-2 p-3 sm:p-4">
         <input name="q" value={q} onChange={(e) => setQ(e.target.value)} className="input" maxLength={300} aria-label="Ask about your factory" placeholder="Ask in English or Hindi: which orders are late?" required />
         <button className="btn shrink-0" disabled={busy}>{busy ? "Checking…" : "Ask"}</button>
       </form>
       {(!compact || !state) && (
-        <div className="flex flex-wrap gap-2 px-4 pb-4">
-          {TRY.map((t) => <button key={t} type="button" className="btn-sm" onClick={() => setQ(t)}>{t}</button>)}
+        <div className="flex flex-wrap gap-2 px-3 pb-3 sm:px-4 sm:pb-4">
+          {TRY.map((t) => <button key={t} type="button" className="btn-sm !rounded-full" onClick={() => setQ(t)}>{t}</button>)}
         </div>
       )}
       <div aria-live="polite">

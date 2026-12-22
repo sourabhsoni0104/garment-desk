@@ -13,7 +13,7 @@ export default async function SignupPage() {
   return (
     <>
       <h1 className="text-2xl font-bold">Set up your business</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">This runs once. You become the owner, and this page closes afterwards. Add your team later in Settings.</p>
+      <p className="mb-8 mt-2 text-[15px] text-muted">This runs once. You become the owner, and this page closes afterwards. Add your team later in Settings.</p>
       <SignupForm siteKey={turnstileSiteKey()} nonce={nonce} />
     </>
   );

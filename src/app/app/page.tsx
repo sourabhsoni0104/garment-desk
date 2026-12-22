@@ -8,7 +8,7 @@ import { DayBars } from "./day-bars";
 import { describeEvent } from "@/components/activity";
 import { db } from "@/lib/db";
 import { daysUntil, fmtDate, fmtMoney, timeAgo } from "@/lib/format";
-import { PageHeader, ProgressBar, Stat, StatBar, Status } from "@/components/ui";
+import { Figure, ProgressBar, Status } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
 
@@ -55,16 +55,40 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const target = lots.reduce((a, l) => a + l.targetQty, 0);
   const sum = (k: "cut" | "stitched" | "finished" | "packed") => lots.reduce((a, l) => a + l[k], 0);
   const stages = [
-    { label: "Cut", done: sum("cut"), tone: "bg-rust" },
-    { label: "Stitched", done: sum("stitched"), tone: "bg-info" },
-    { label: "Finished", done: sum("finished"), tone: "bg-plum" },
-    { label: "Packed", done: sum("packed"), tone: "bg-ok" },
+    { label: "Cut", done: sum("cut"), tone: "bg-stage-1", on: "text-on-stage-1" },
+    { label: "Stitched", done: sum("stitched"), tone: "bg-stage-2", on: "text-on-stage-2" },
+    { label: "Finished", done: sum("finished"), tone: "bg-stage-3", on: "text-on-stage-3" },
+    { label: "Packed", done: sum("packed"), tone: "bg-stage-4", on: "text-on-stage-4" },
   ];
   const n = (v: number) => v.toLocaleString("en-IN");
+  const watch = [
+    { href: "/app/risk", label: "Orders late or at risk", v: late.length, bad: late.length > 0, show: true },
+    { href: "/app/stock", label: "Items low in stock", v: low.length, bad: low.length > 0, show: hasFeature(user.factory, "materials") },
+    { href: "/app/gate", label: "Deliveries expected", v: atGate, bad: false, show: hasFeature(user.factory, "goodsIn") },
+    { href: "/app/workers", label: "Workers here today", v: `${present} of ${workers}`, bad: false, show: hasFeature(user.factory, "people") },
+    { href: "/app/agents", label: "Agent suggestions", v: suggestions, bad: false, show: boss && hasFeature(user.factory, "agents") },
+  ].filter((r) => r.show);
 
   return (
     <>
-      <PageHeader title={`Good day, ${user.name.split(" ")[0]}`} subtitle="Everything waiting on you, in one place." />
+      <section className="denim relative mb-6 overflow-hidden rounded-[20px] p-5 sm:p-8">
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_330px] lg:gap-10">
+          <div className="flex min-w-0 flex-col justify-between gap-7">
+            <div>
+              <h1 className="text-[34px] font-semibold leading-[1.05] sm:text-[44px]">Good day, {user.name.split(" ")[0]}</h1>
+              <p className="mt-3 text-[15px] text-muted sm:text-base">
+                {draftOrders + draftPOs === 0 ? "Nothing is waiting for approval." : <><Link href={boss ? "/app/approvals" : "/app/orders?status=draft"} className="font-medium text-ink underline decoration-1 underline-offset-4">{draftOrders + draftPOs} {draftOrders + draftPOs === 1 ? "draft" : "drafts"}</Link> waiting for approval: {draftOrders} sale, {draftPOs} mill PO.</>}
+              </p>
+            </div>
+            <AskBox compact />
+          </div>
+          <ul className="self-end divide-y divide-line text-[15px]">
+            {watch.map((r) => (
+              <li key={r.href}><Link href={r.href} className="group flex items-baseline justify-between gap-3 py-2.5"><span className="text-muted group-hover:text-ink">{r.label}</span><span className={`num text-xl font-semibold leading-none tracking-tight ${r.bad ? "text-danger" : ""}`}>{r.v}</span></Link></li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
       {(welcome || (buyers === 0 && mills === 0)) && (
         <div className="card mb-6 border-brand/40 bg-brand-mist">
@@ -77,66 +101,71 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <StatBar>
-        <Stat label="Drafts awaiting approval" value={draftOrders + draftPOs} hint={`${draftOrders} sale · ${draftPOs} mill PO`} />
-        <Stat label="Active orders" value={active} />
-        <Stat label="Open lots" value={lots.length} />
-        <Stat label="Pieces in progress" value={n(wip)} />
-      </StatBar>
-
-      {money && (
-        <div className="mt-4">
-          <StatBar>
-            <Stat label="Customers owe you" value={fmtMoney(owed(due))} hint={`${due.filter((i) => isOverdue(i.dueDate)).length} overdue`} />
-            <Stat label="You owe suppliers" value={fmtMoney(owed(bills))} hint={`${bills.length} ${bills.length === 1 ? "bill" : "bills"}`} />
-            <Stat label="Net cash recorded here" value={fmtMoney(cash)} />
-            <Stat label="Sales today, before GST" value={fmtMoney(sales.at(-1)?.minor ?? 0)} />
-          </StatBar>
-        </div>
-      )}
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <AskBox compact />
-        <ul className="panel h-fit divide-y divide-line text-sm">
-          {[
-            { href: "/app/risk", label: "Orders late or at risk", v: late.length, bad: late.length > 0, show: true },
-            { href: "/app/stock", label: "Items low in stock", v: low.length, bad: low.length > 0, show: hasFeature(user.factory, "materials") },
-            { href: "/app/gate", label: "Deliveries expected", v: atGate, bad: false, show: hasFeature(user.factory, "goodsIn") },
-            { href: "/app/workers", label: "Workers here today", v: `${present} of ${workers}`, bad: false, show: hasFeature(user.factory, "people") },
-            { href: "/app/agents", label: "Agent suggestions", v: suggestions, bad: false, show: boss && hasFeature(user.factory, "agents") },
-          ].filter((r) => r.show).map((r) => (
-            <li key={r.href}><Link href={r.href} className="flex justify-between gap-3 px-5 py-2.5 hover:bg-raised"><span>{r.label}</span><span className={`num font-medium ${r.bad ? "text-danger" : ""}`}>{r.v}</span></Link></li>
-          ))}
-        </ul>
-      </div>
-      {money && sales.some((d) => d.minor) && <section className="card mt-6"><h2 className="mb-4 text-base font-semibold">Sales by day, before GST</h2><DayBars days={sales} /></section>}
-
-      <section className="card mt-6">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Production progress</h2>
-          <Link href="/app/floor" className="text-sm font-medium text-link hover:underline">View shop floor</Link>
+      <section className="panel overflow-hidden">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 p-5 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">On the floor</h2>
+            <Link href="/app/floor" className="text-sm font-medium text-link hover:underline">Open the shop floor</Link>
+          </div>
+          <dl className="flex gap-7 sm:gap-10">
+            {[["Active orders", active], ["Open lots", lots.length], ["Pieces in progress", n(wip)]].map(([k, v]) => (
+              <div key={k}><dt className="text-[13px] text-muted">{k}</dt><dd className="num mt-1 text-[22px] font-semibold leading-none tracking-[-0.03em]">{v}</dd></div>
+            ))}
+          </dl>
         </div>
         {lots.length === 0 ? (
-          <p className="text-sm text-muted">No open lots. Start a lot from an approved order to track cutting, stitching, finishing and packing.</p>
+          <p className="border-t border-line p-5 text-sm text-muted sm:px-6">No open lots. Start a lot from an approved order to track cutting, stitching, finishing and packing.</p>
         ) : (
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
-            {stages.map((s) => (
-              <div key={s.label}>
-                <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs text-muted">
-                  <span>{s.label}</span>
-                  <span><span className="num font-medium text-ink">{n(s.done)}</span> of <span className="num">{n(target)}</span></span>
+          // Each stage is a vat: the dye rises as its pieces are done, and the indigo deepens from stage to stage.
+          <div className="grid grid-cols-2 gap-[2px] bg-surface lg:grid-cols-4">
+            {stages.map((s) => {
+              const pct = target ? Math.min(100, Math.round((s.done / target) * 100)) : 0;
+              const inside = pct >= 45; // room for the figures within the dye
+              return (
+                <div key={s.label}>
+                  <p className="border-t border-line px-4 py-2.5 text-sm font-medium sm:px-6">{s.label}</p>
+                  <div className="relative h-32 overflow-hidden bg-raised sm:h-40" role="progressbar" aria-label={s.label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                    <div className={`absolute inset-x-0 bottom-0 ${s.tone}`} style={{ height: `${pct}%` }} />
+                    <div className={`absolute inset-x-0 px-4 pb-3 sm:px-6 sm:pb-4 ${inside ? s.on : "text-ink"}`} style={{ bottom: inside ? 0 : `${pct}%` }}>
+                      <p className="num text-[30px] font-semibold leading-none tracking-[-0.035em] sm:text-[36px]">{n(s.done)}</p>
+                      <p className="num mt-1.5 text-[13px]">{pct}% of {n(target)}</p>
+                    </div>
+                  </div>
                 </div>
-                <ProgressBar value={s.done} max={target} tone={s.tone} />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
+      {money && (
+        <section className="panel mt-6 grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 p-5 sm:p-6 lg:grid-cols-1 lg:border-r lg:border-line">
+            {([
+              ["Customers owe you", fmtMoney(owed(due)), `${due.filter((i) => isOverdue(i.dueDate)).length} overdue`],
+              ["You owe suppliers", fmtMoney(owed(bills)), `${bills.length} ${bills.length === 1 ? "bill" : "bills"}`],
+              ["Net cash recorded here", fmtMoney(cash), null],
+            ] as const).map(([k, v, hint], i) => (
+              <div key={k} className={i === 0 ? "max-lg:col-span-2" : ""}>
+                <dt className="text-[13px] font-medium text-muted">{k}</dt>
+                <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5"><span className={`num font-semibold leading-none tracking-[-0.035em] ${i === 0 ? "text-[34px]" : "text-[22px]"}`}><Figure value={v} /></span>{hint && <span className="text-[13px] text-muted">{hint}</span>}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="min-w-0 p-5 max-lg:border-t max-lg:border-line sm:p-6">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-[15px] font-semibold">Sales by day, before GST</h2>
+              <p className="text-[13px] text-muted">Today <span className="num font-medium text-ink">{fmtMoney(sales.at(-1)?.minor ?? 0)}</span></p>
+            </div>
+            <DayBars days={sales} />
+          </div>
+        </section>
+      )}
+
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="panel">
-          <div className="flex items-center justify-between gap-3 border-b border-line p-5">
-            <h2 className="text-base font-semibold">Waiting for your approval</h2>
+          <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+            <h2 className="text-[15px] font-semibold">Waiting for your approval</h2>
             <Link href={boss ? "/app/approvals" : "/app/orders?status=draft"} className="text-sm font-medium text-link hover:underline">All approvals</Link>
           </div>
           {drafts.length === 0 ? (
@@ -163,8 +192,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </section>
 
         <section className="panel">
-          <div className="border-b border-line p-5">
-            <h2 className="text-base font-semibold">Next shipments</h2>
+          <div className="border-b border-line px-5 py-3.5">
+            <h2 className="text-[15px] font-semibold">Next shipments</h2>
           </div>
           {upcoming.length === 0 ? (
             <p className="p-5 text-sm text-muted">No approved orders with ship dates yet.</p>
@@ -197,8 +226,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
 
       <section className="panel mt-6">
-        <div className="border-b border-line p-5">
-          <h2 className="text-base font-semibold">Activity</h2>
+        <div className="border-b border-line px-5 py-3.5">
+          <h2 className="text-[15px] font-semibold">Activity</h2>
         </div>
         {events.length === 0 ? (
           <p className="p-5 text-sm text-muted">No activity yet.</p>

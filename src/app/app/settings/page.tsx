@@ -148,13 +148,13 @@ export default async function Settings() {
           <ActionForm action={saveModules} submit="Save modules" keep className="grid gap-4 sm:grid-cols-2">
             <fieldset disabled={!approver} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
               {(Object.keys(FEATURES) as Feature[]).map((k) => (
-                <label key={k} className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
-                  <input type="checkbox" name={`on_${k}`} value="1" defaultChecked={hasFeature(f, k)} className="mt-0.5 h-4 w-4 accent-[var(--c-brand)]" />
+                <label key={k} className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3.5 text-sm hover:bg-raised/60">
+                  <input type="checkbox" name={`on_${k}`} value="1" defaultChecked={hasFeature(f, k)} className="switch mt-0.5" />
                   <span><span className="font-medium">{FEATURES[k].label}</span><span className="block text-xs text-muted">{FEATURES[k].hint}</span></span>
                 </label>
               ))}
-              <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm sm:col-span-2">
-                <input type="checkbox" name="autoBuy" value="1" defaultChecked={f.autoBuy} className="mt-0.5 h-4 w-4 accent-[var(--c-brand)]" />
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3.5 text-sm hover:bg-raised/60 sm:col-span-2">
+                <input type="checkbox" name="autoBuy" value="1" defaultChecked={f.autoBuy} className="switch mt-0.5" />
                 <span><span className="font-medium">Draft material POs when an order is approved</span><span className="block text-xs text-muted">Fabric, thread and trims that stock does not cover. They still wait for approval.</span></span>
               </label>
               <Field label="Bill rate may exceed the PO by, %" name="rateTolerancePct" type="number" defaultValue={f.rateTolerancePct} />

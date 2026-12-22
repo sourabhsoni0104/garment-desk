@@ -12,7 +12,7 @@ import { addDowntime, planProduction, saveCentre } from "../factory-actions";
 import { STAGE_OPTIONS } from "../stock/options";
 
 export const metadata = { title: "Planning board" };
-const TONE: Record<string, string> = { cutting: "bg-rust-bg text-rust", stitching: "bg-info-bg text-info", finishing: "bg-plum-bg text-plum", packing: "bg-aqua-bg text-aqua" };
+const TONE: Record<string, string> = { cutting: "bg-stage-1 text-on-stage-1", stitching: "bg-stage-2 text-on-stage-2", finishing: "bg-stage-3 text-on-stage-3", packing: "bg-stage-4 text-on-stage-4" };
 
 export default async function Planning() {
   const user = await openModule("planning");
@@ -46,7 +46,7 @@ export default async function Planning() {
       <Panel title="Next 14 working days">
         {centres.length === 0 ? <p className="p-5 text-sm text-muted">Add your cutting tables, sewing lines, finishing and packing benches below, then plan.</p> : (
           <div className="overflow-x-auto p-3">
-            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-1 text-xs">
+            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-1 text-[13px]">
               <thead><tr><th scope="col" className="w-36 text-left font-medium text-muted">Work centre</th>{days.map((d) => <th scope="col" key={d} className={`num font-medium ${d === now ? "text-link" : "text-muted"}`}>{fmtDate(d).replace(/ \d{4}$/, "")}</th>)}</tr></thead>
               <tbody>
                 {centres.map((c) => (
@@ -54,7 +54,7 @@ export default async function Planning() {
                     <th scope="row" className="text-left align-top font-medium">{c.name}<span className="block font-normal text-muted">{qty(c.capacityPerDay)} a day</span></th>
                     {days.map((d) => {
                       const on = load(c.id, d);
-                      return <td key={d} className="h-12 rounded-lg bg-raised p-0.5 align-top">{on.map((j) => <Link key={j.id} href={`/app/lots/${j.lotId}`} title={`${j.number}: ${j.lot.number}, ${j.qty} pcs`} className={`num mb-0.5 block truncate rounded px-1 py-1 text-center ${TONE[j.stage]}`}>{j.lot.number.replace("LOT-", "L")}</Link>)}</td>;
+                      return <td key={d} className="h-12 rounded-[9px] bg-raised/70 p-0.5 align-top">{on.map((j) => <Link key={j.id} href={`/app/lots/${j.lotId}`} title={`${j.number}: ${j.lot.number}, ${j.qty} pcs`} className={`num mb-0.5 block truncate rounded-[7px] px-1 py-1.5 text-center font-medium hover:opacity-85 ${TONE[j.stage]}`}>{j.lot.number.replace("LOT-", "L")}</Link>)}</td>;
                     })}
                   </tr>
                 ))}

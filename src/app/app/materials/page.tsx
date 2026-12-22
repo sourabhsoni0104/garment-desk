@@ -42,7 +42,7 @@ export default async function Materials() {
       <div className="space-y-6">
         {[...groups].map(([mill, rows]) => (
           <Panel key={mill} title={`To buy: ${mill}`}>
-            <Table head={["Material", "For", "Short by", "Value"]} right={[2, 3]} empty="" rows={rows.map((r) => [<Link key="i" href={`/app/stock/${r.item.id}`} className="font-medium hover:underline">{r.item.name}</Link>, <span key="o" className="num">{r.orders.join(", ")}</span>, `${qty(r.short)} ${r.item.unit}`, r.item.rateMinor ? fmtMoney(Math.round(r.item.rateMinor * r.short)) : "No rate"])} />
+            <Table head={["Material", "For", "Short by", "Value"]} right={[2, 3]} empty="" rows={rows.map((r) => [<Link key="i" href={`/app/stock/${r.item.id}`} className="font-medium hover:underline">{r.item.name}</Link>, <span key="o">{r.orders.join(", ")}</span>, `${qty(r.short)} ${r.item.unit}`, r.item.rateMinor ? fmtMoney(Math.round(r.item.rateMinor * r.short)) : "No rate"])} />
           </Panel>
         ))}
         {plan.map(({ order, lines }) => (

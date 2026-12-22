@@ -9,10 +9,10 @@ import { dispatchLot, recordProduction } from "../actions";
 export const metadata = { title: "Shop floor" };
 
 const COLUMNS = [
-  { key: "cutting", title: "Cutting", dot: "bg-rust" },
-  { key: "stitching", title: "Stitching", dot: "bg-info" },
-  { key: "finishing", title: "Finishing", dot: "bg-plum" },
-  { key: "packing", title: "Packing", dot: "bg-aqua" },
+  { key: "cutting", title: "Cutting", dot: "bg-stage-1" },
+  { key: "stitching", title: "Stitching", dot: "bg-stage-2" },
+  { key: "finishing", title: "Finishing", dot: "bg-stage-3" },
+  { key: "packing", title: "Packing", dot: "bg-stage-4" },
   { key: "packed", title: "Ready to dispatch", dot: "bg-ok" },
 ] as const;
 
@@ -59,14 +59,14 @@ export default async function Floor() {
             <Stat label="Ready to dispatch" value={ready} hint={ready === 1 ? "lot" : "lots"} />
           </StatBar>
 
-          <div className="mt-6 grid gap-4 lg:grid-cols-5">
+          <div className="mt-6 grid gap-3 lg:grid-cols-[repeat(5,minmax(194px,1fr))] lg:overflow-x-auto lg:pb-2">
             {COLUMNS.map((col) => {
               const inCol = lots.filter((l) => l.stage === col.key);
               return (
-                <section key={col.key} className={`min-w-0 rounded-2xl border border-line bg-raised p-2.5 ${inCol.length === 0 ? "max-lg:py-2" : ""}`}>
-                  <h2 className="flex items-center justify-between gap-2 px-1.5 py-1 text-sm font-semibold">
+                <section key={col.key} className={`min-w-0 rounded-2xl bg-raised/80 p-2 ${inCol.length === 0 ? "max-lg:py-2" : ""}`}>
+                  <h2 className="flex items-center justify-between gap-2 px-2 py-1.5 text-sm font-semibold">
                     <span className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${col.dot}`} aria-hidden="true" />
+                      <span className={`h-2.5 w-2.5 rounded-full ${col.dot}`} aria-hidden="true" />
                       {col.title}
                     </span>
                     <span className="num text-xs font-medium text-muted">{inCol.length}</span>
@@ -76,7 +76,7 @@ export default async function Floor() {
                   ) : (
                     <div className="mt-2 space-y-2.5">
                       {inCol.map((l) => (
-                        <article key={l.id} className="rounded-xl border border-line bg-surface p-3">
+                        <article key={l.id} className="panel !rounded-xl p-3.5">
                           <p className="flex items-center justify-between gap-2"><Link href={`/app/lots/${l.id}`} className="num text-sm font-semibold hover:underline">{l.number}</Link>{l.onHold && <span className="pill normal-case bg-danger-bg text-danger">On hold</span>}</p>
                           <Link href={`/app/orders/${l.saleOrder.id}`} className="mt-0.5 block truncate text-sm hover:underline">
                             {l.saleOrder.styleName}
@@ -85,10 +85,10 @@ export default async function Floor() {
                           <div className="mt-1.5"><DaysLeft date={l.saleOrder.shipDate} /></div>
 
                           <dl className="mt-3 space-y-1.5">
-                            <StageRow label="Cut" done={l.cut} target={l.targetQty} tone="bg-rust" />
-                            <StageRow label="Stitched" done={l.stitched} target={l.targetQty} tone="bg-info" />
-                            <StageRow label="Finished" done={l.finished} target={l.targetQty} tone="bg-plum" />
-                            <StageRow label="Packed" done={l.packed} target={l.targetQty} tone="bg-ok" />
+                            <StageRow label="Cut" done={l.cut} target={l.targetQty} tone="bg-stage-1" />
+                            <StageRow label="Stitched" done={l.stitched} target={l.targetQty} tone="bg-stage-2" />
+                            <StageRow label="Finished" done={l.finished} target={l.targetQty} tone="bg-stage-3" />
+                            <StageRow label="Packed" done={l.packed} target={l.targetQty} tone="bg-stage-4" />
                           </dl>
                           <p className="mt-2 text-[11px] text-muted">
                             Target <span className="num">{n(l.targetQty)}</span>
