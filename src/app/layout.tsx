@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { BRAND } from "@/lib/format";
 import { currentTheme } from "@/lib/theme";
 
-// Self-hosted at build time by next/font (no runtime request to Google, works with the CSP).
-const geist = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-geist", display: "swap" });
+// The font file is in the repo, so neither the build nor the browser depends on Google Fonts.
+const geist = localFont({ src: "./fonts/Geist-Variable.woff2", weight: "100 900", variable: "--font-geist", display: "swap" });
 
 // Every page is rendered per request so the CSP nonce from middleware reaches Next's scripts.
 export const dynamic = "force-dynamic";
